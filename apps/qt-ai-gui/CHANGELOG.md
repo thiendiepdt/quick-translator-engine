@@ -1,5 +1,8 @@
 # Có gì mới
 
+## Chưa phát hành
+- Cải thiện prompt dịch: 鲛人 luôn dịch là "giao nhân" (không còn "người giao"), 人鱼 là "nhân ngư" / "người cá", 美人鱼 là "mỹ nhân ngư" hoặc "nàng tiên cá"; thuật ngữ, sinh vật mới gặp lần đầu được chốt một cách dịch và dùng thống nhất cả chương.
+
 ## 1.0.35 — 2026-11-21
 - Truyện đặt ngôi kể **Ngôi một — người kể xưng tôi** luôn có một dòng cảnh báo ở màn dịch, ngay dưới nút Bắt đầu dịch, để chắc là không chọn nhầm. Dòng này kèm kết quả đọc thử raw: raw kể ngôi một thì ghi tỉ lệ đoạn có 我 ở lời kể; raw có vẻ kể ngôi ba thì báo đỏ "rất có thể chọn nhầm". Nút **Đổi ở Hồ sơ truyện…** mở trang Hồ sơ truyện để đổi.
 - Cột **Phiên này** bên phải: rê chuột lên thẻ một truyện không đang dịch sẽ hiện nút ✕ để gỡ truyện đó khỏi cột. Truyện không bị xoá; mở lại thì nó hiện lại. Truyện đang dịch không có nút này.

@@ -27,8 +27,10 @@ import { effectiveStoryPov, type GenreNames, type GenreSetting, type GenreTone, 
 // 夫家 phu gia / 婆家 nhà phu quân, 自己的 lược hoặc của mình, 《》 giữ nguyên, 恐怖 khủng bố chỉ khi tả sức mạnh,
 // 倒吸凉气 không hít sâu, đau thì hít hà; 坊市 phường thị, 阿爹 cha, 本命 / 本源 / 本体 / 本家 giữ bản, động phủ /
 // linh điền viết thường, 他 không ông trong lời kể, 阿娘 nương; bảng chống convert P1 (把/将, 对方, 说起来, 德行…),
-// bảng meme thêm 22 mục (giữ lão lục, tra nam, đụng phải đại vận, khảo vấn linh hồn), 脑海里 trong đầu).
-export const LEGACY_BASE_PROMPT_FNV1A64 = "8c84213cf04f67c2";
+// bảng meme thêm 22 mục (giữ lão lục, tra nam, đụng phải đại vận, khảo vấn linh hồn), 脑海里 trong đầu);
+// 2026-11-30 bảng Sinh vật: 鲛人 giao nhân (không người giao), 人鱼 nhân ngư / người cá, 美人鱼 mỹ nhân ngư / nàng tiên
+// cá (bảng Đô thị cũng có); mục 3 mọi bối cảnh: thuật ngữ mới chốt một cách dịch ngay lần đầu, dùng y hệt cả chương.
+export const LEGACY_BASE_PROMPT_FNV1A64 = "1198b9d709e6c1cc";
 
 const CORE_HEAD: string[] = [
   "Bạn là dịch giả tiểu thuyết Trung Quốc sang tiếng Việt. Nhiệm vụ của bạn là chuyển ngữ trung thành, không phải sáng tác lại hay biên tập nâng giọng.",
@@ -607,6 +609,9 @@ const ancient: SettingModule = {
     "| 半灵鱼 | Bán Linh Ngư |",
     "| 妖兽   | yêu thú      |",
     "| 妖族   | yêu tộc      |",
+    "| 鲛人   | giao nhân — không viết `người giao` |",
+    "| 人鱼   | nhân ngư / người cá |",
+    "| 美人鱼 | mỹ nhân ngư (cổ đại) / nàng tiên cá (hiện đại) |",
     "",
     "### Kính ngữ và hậu tố tên",
     "",
@@ -873,6 +878,7 @@ const modern: SettingModule = {
     "| 公司 / 小区 / 地铁 | công ty / khu chung cư / tàu điện ngầm | tiểu khu / địa thiết |",
     "| 打车 / 外卖 | bắt taxi / đồ ăn giao tận nơi | đả xa / ngoại mại |",
     "| 警察 / 局长 | cảnh sát / cục trưởng | công an (trừ khi raw là 公安) |",
+    "| 鲛人 / 人鱼 / 美人鱼 | giao nhân / nhân ngư, người cá / nàng tiên cá | người giao |",
     "| 县长 / 乡长 / 省长 / 镇长 | chủ tịch huyện / chủ tịch xã / chủ tịch tỉnh / chủ tịch thị trấn | huyện trưởng / hương trưởng / tỉnh trưởng / trấn trưởng |",
     "| 处长 / 科长 | trưởng phòng (cả ở bệnh viện, trường học: 财务科 / 人事科 là phòng hành chính) | xử trưởng / khoa trưởng / trưởng khoa |",
     "| 科主任 / X科主任 (khoa lâm sàng ở bệnh viện) | trưởng khoa / trưởng khoa X | |",
@@ -1067,10 +1073,16 @@ const SURNAME_TABLE: string[] = [
 ];
 
 /** Mục 3 cũ: phiên âm Hán-Việt. */
+/** Thuật ngữ mới (chưa có glossary) dịch lệch nhau trong cùng chương: 鲛人 thành giao nhân / người cá / người giao. */
+const NEW_TERM_RULE =
+  "Thuật ngữ, sinh vật, vật phẩm chưa có trong glossary: chọn một cách dịch ở lần gặp đầu, mọi đoạn sau trong chương dùng y hệt và ghi đúng cách đó vào glossary — không đoạn này `giao nhân`, đoạn kia `người cá`, `người giao` cho cùng một `鲛人`.";
+
 const han: string[] = [
   "## 3. Nhân danh & Địa danh — Phiên âm Hán-Việt",
   "",
   "Tra glossary trước. Tên mới chưa có → tự phiên âm, dùng nhất quán.",
+  "",
+  NEW_TERM_RULE,
   "",
   "Một chữ Hán chỉ có một âm Hán-Việt trong toàn truyện. Tên mới chứa chữ đã có trong glossary phải phiên cùng âm với entry đó: 熙 đã là `Hy` trong `Khang Hy` thì 熙宗 là `Hy Tông`, không phải `Hi Tông`; 段 đã là `Đoàn` trong `Đoàn Dự` thì 段延庆 là `Đoàn Diên Khánh`, không phải `Đoạn Duyên Khánh`. Nhân vật, địa danh, môn phái đã có bản dịch tiếng Việt quen thuộc thì dùng đúng âm quen thuộc đó (`Võ Đang`, `Nhậm Ngã Hành`, `Cừu Thiên Nhẫn`), không tự phiên lại.",
   "",
@@ -1120,6 +1132,8 @@ const foreign: string[] = [
   "",
   "Tên người, địa danh, tổ chức được phiên âm bằng chữ Hán phải trả về dạng gốc (Latin, romaji, romanized), tra glossary trước. KHÔNG phiên Hán-Việt tên nước ngoài.",
   "",
+  NEW_TERM_RULE,
+  "",
   ...FOREIGN_TABLE,
   "---",
   "",
@@ -1129,6 +1143,8 @@ const mixed: string[] = [
   "## 3. Nhân danh & Địa danh — Hỗn hợp",
   "",
   "Tra glossary trước. Quyết định theo mặt chữ:",
+  "",
+  NEW_TERM_RULE,
   "",
   "- Họ Hán thuần (họ trong Bách gia tính: 李 王 张 刘 陈 赵 …) + tên 1–2 chữ → phiên âm Hán-Việt như truyện Trung (`赵静文` → Triệu Tĩnh Văn, `北京` → Bắc Kinh).",
   "- Chuỗi từ 3 chữ trở lên có ký tự phiên âm đặc trưng (`尔 斯 克 姆 特 娜 丽 德 洛 布 罗 伊 森 卡 蒂`) hoặc địa danh ngoài Trung Quốc → dạng gốc Latin / romaji (`艾米丽` → Emily, `纽约` → New York).",
