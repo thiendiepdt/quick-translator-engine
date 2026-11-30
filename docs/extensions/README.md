@@ -297,6 +297,10 @@ const r = await webview.open({
 - Extension không chèn được script vào trang. `collect` do app lấy bằng script của app.
 - Mỗi extension một hồ sơ trình duyệt riêng, cookie giữ giữa các lần mở; "Đăng xuất" xoá hồ sơ.
 - Nơi không có cửa sổ (dòng lệnh về sau) thì `webview.open` ném `NeedsInteraction`.
+- Lượt chạy nền — app tự tải mục lục khi người dùng mở truyện, để đếm chương mới — chỉ mở được cửa sổ ẩn. Cửa sổ hiện
+  ném `NeedsInteraction`: app không bật cửa sổ giữa lúc người dùng ở màn khác mà báo cần đăng nhập ở trang Tải raw.
+  Vì vậy `login` đừng bắt lỗi của `webview.open` rồi trả phiên khách: để lỗi đi ra, lượt sau ở trang Tải raw sẽ mở
+  cửa sổ.
 
 ### `log`, `progress`, `sleep`
 

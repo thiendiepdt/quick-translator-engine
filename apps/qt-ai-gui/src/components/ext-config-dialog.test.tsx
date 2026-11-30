@@ -40,7 +40,7 @@ const config: ExtConfig = {
     { key: "fullWidth", label: "Giữ dấu câu toàn khổ", kind: "boolean", choices: [], default: true, scope: "global", value: null, filled: false },
     { key: "token", label: "Token", kind: "secret", choices: [], default: null, scope: "global", value: null, filled: true },
   ],
-  session: { loggedIn: true, expiresAt: null, hasData: true, account: null, guest: false },
+  session: { loggedIn: true, expiresAt: null, hasData: true, account: null, guest: false, loggedAt: null },
   secretStore: "keyring",
   cacheBytes: 2048,
   sharedAuth: null,

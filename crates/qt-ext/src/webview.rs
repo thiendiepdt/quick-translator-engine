@@ -183,6 +183,34 @@ pub trait WebviewHost: Send + Sync {
     fn open(&self, request: WebviewRequest) -> Result<WebviewOutcome, ExtError>;
 }
 
+/// Host cho lượt chạy nền (app tự tải mục lục để đếm chương mới khi người dùng đang ở màn khác): cửa sổ ẩn mở như
+/// thường, cửa sổ hiện (đăng nhập, captcha) bị từ chối bằng `NeedsInteraction` thay vì bật lên giữa lúc người dùng
+/// làm việc khác. `refused()` bật khi đã từ chối — caller biết lượt hỏng vì cần người dùng thao tác.
+pub struct HiddenOnly {
+    inner: Arc<dyn WebviewHost>,
+    refused: Arc<AtomicBool>,
+}
+
+impl HiddenOnly {
+    pub fn new(inner: Arc<dyn WebviewHost>) -> HiddenOnly {
+        HiddenOnly { inner, refused: Arc::new(AtomicBool::new(false)) }
+    }
+
+    pub fn refused(&self) -> Arc<AtomicBool> {
+        self.refused.clone()
+    }
+}
+
+impl WebviewHost for HiddenOnly {
+    fn open(&self, request: WebviewRequest) -> Result<WebviewOutcome, ExtError> {
+        if request.visible {
+            self.refused.store(true, std::sync::atomic::Ordering::SeqCst);
+            return Err(ExtError::NeedsInteraction("cần mở cửa sổ (đăng nhập / xác minh) — lượt chạy nền không mở".into()));
+        }
+        self.inner.open(request)
+    }
+}
+
 /// Phần webview của một lượt: host (nếu có) và thông tin extension.
 #[derive(Clone)]
 pub(crate) struct WebviewContext {

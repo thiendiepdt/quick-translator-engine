@@ -263,16 +263,34 @@ pub async fn raw_save<R: Runtime>(
     .await
 }
 
+/// `background`: thanh bên tự tải mục lục lúc mở truyện để đếm chương mới — chỉ cho cửa sổ ẩn. Extension cần mở
+/// cửa sổ (phiên đăng nhập hết hạn, captcha) thì trả lỗi `needs_login` thay vì bật cửa sổ giữa màn dịch; trang Tải
+/// raw gọi không có cờ này nên vẫn mở cửa sổ như thường.
 #[tauri::command]
-pub async fn raw_toc<R: Runtime>(app: AppHandle<R>, root: String, anchor: Option<usize>) -> CmdResult<TocView> {
+pub async fn raw_toc<R: Runtime>(app: AppHandle<R>, root: String, anchor: Option<usize>, background: Option<bool>) -> CmdResult<TocView> {
     blocking(move || {
         let state = app.state::<AppState>();
         let path = Path::new(&root);
         let mut opts = options_for(path, &state.config_path, anchor)?;
-        opts.session.webview = Some(crate::ext_webview::host(&app));
+        let mut refused = None;
+        opts.session.webview = Some(if background.unwrap_or(false) {
+            let hidden = qt_ext::HiddenOnly::new(crate::ext_webview::host(&app));
+            refused = Some(hidden.refused());
+            Arc::new(hidden)
+        } else {
+            crate::ext_webview::host(&app)
+        });
         wire_events(&mut opts, &app, &root);
         let running = Running::start(&root)?;
-        let (toc, view) = load_toc(path, &opts, running.cancel.clone())?;
+        let (toc, view) = load_toc(path, &opts, running.cancel.clone()).map_err(|error| {
+            if refused.as_ref().is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                let manifest = &opts.extension.package.manifest;
+                let who = manifest.account.as_ref().map_or(manifest.name.as_str(), |account| account.title.as_str());
+                CommandError::new("needs_login", format!("{who} cần đăng nhập lại — mở trang Tải raw để đăng nhập"))
+            } else {
+                error.into()
+            }
+        })?;
         let raw_url = info_inner(path, &state.config_path)?.raw_url;
         TOC_CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), (opts.extension.package.manifest.id.clone(), raw_url, toc));
         Ok(view)

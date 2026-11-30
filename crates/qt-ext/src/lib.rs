@@ -22,7 +22,7 @@ pub use policy::HostPolicy;
 pub use net::{HttpClient, HttpRequest, HttpResponse};
 pub use package::{extract_zip, fetch_zip, sha256_hex, Package};
 pub use store::{AuthState, AuthStore, AuthValues, ExtStore, LoginRecord, SecretBackend, SessionStatus};
-pub use webview::{ClosedBy, Collect, StorageKeys, Until, WebviewCookie, WebviewHost, WebviewOutcome, WebviewRequest};
+pub use webview::{ClosedBy, Collect, HiddenOnly, StorageKeys, Until, WebviewCookie, WebviewHost, WebviewOutcome, WebviewRequest};
 pub use session::{AccountStatus, ChapterContent, ChapterFormat, ChapterOutcome, Session, SessionOptions, TocItem};
 pub use engine::{redact, EngineOptions, LogLevel, LogSink, ProgressSink, RequestLog, RequestSink};
 #[doc(hidden)]

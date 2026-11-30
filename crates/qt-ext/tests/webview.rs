@@ -201,6 +201,42 @@ fn cho_nguoi_dung_khong_tinh_vao_gioi_han_login() {
 }
 
 #[test]
+fn luot_nen_chi_mo_cua_so_an_cua_so_dang_nhap_bi_tu_choi() {
+    // Như extension thật: từng đăng nhập (ctx.relogin) mà mất phiên thì login mở cửa sổ hiện; toc mở thêm cửa sổ ẩn.
+    let main = r#"
+        export async function login(ctx) {
+          if (!ctx.relogin) return { guest: true };
+          await webview.open({ url: "https://demo.test/login" });
+          return { token: "t" };
+        }
+        export async function toc() {
+          const r = await webview.open({ url: "https://demo.test/toc", visible: false });
+          return [{ id: "1", title: r.closedBy }];
+        }
+        export async function chapter() { return { content: "x" }; }"#;
+    let m = manifest("io.github.dev.web6", true, 1);
+    let files = [("manifest.json", m.as_str()), ("main.js", main)];
+    let host = FakeHost::new(0, |_| outcome("https://demo.test/", vec![]));
+
+    let background = qt_ext::HiddenOnly::new(host.clone());
+    let refused = background.refused();
+    let mut o = opts(None, None);
+    o.webview = Some(Arc::new(background));
+    let session = Session::start(package(&files), o.clone()).unwrap();
+    assert!(matches!(session.toc(&json!({ "relogin": true })), Err(ExtError::NeedsInteraction(_))), "lượt nền không bật cửa sổ đăng nhập");
+    assert!(refused.load(Ordering::SeqCst));
+    assert!(host.requests.lock().unwrap().is_empty(), "cửa sổ hiện không tới host");
+
+    let background = qt_ext::HiddenOnly::new(host.clone());
+    let refused = background.refused();
+    o.webview = Some(Arc::new(background));
+    let session = Session::start(package(&files), o).unwrap();
+    assert_eq!(session.toc(&json!({})).unwrap()[0].title, "until", "cửa sổ ẩn vẫn mở như thường");
+    assert!(!refused.load(Ordering::SeqCst));
+    assert!(host.requests.lock().unwrap().iter().all(|r| !r.visible));
+}
+
+#[test]
 fn huy_luot_thi_dong_cua_so() {
     let mut host = FakeHost::new(0, |_| outcome("https://demo.test/", vec![]));
     Arc::get_mut(&mut host).unwrap().until_cancel = true;

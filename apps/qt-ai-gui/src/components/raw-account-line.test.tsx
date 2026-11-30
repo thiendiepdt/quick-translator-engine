@@ -15,7 +15,7 @@ const config = (session: Partial<ExtConfig["session"]> = {}): ExtConfig => ({
   auth: { required: true, schemes: [{ id: "apiKey", label: "API key", fields: [] }], scheme: "apiKey", values: {}, filled: [] },
   sharedAuth: null,
   settings: [],
-  session: { loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false, ...session },
+  session: { loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false, loggedAt: null, ...session },
   account: { title: "Tài khoản QQ阅读", required: false, help: "Bấm Đăng nhập, quét mã bằng QQ hoặc WeChat." },
   secretStore: "keyring",
   cacheBytes: 0,
@@ -57,6 +57,25 @@ describe("AccountLine", () => {
 
     await user.click(screen.getByRole("button", { name: /Đăng nhập lại/ }));
     expect(props.onLogin).toHaveBeenCalled();
+  });
+
+  it("đăng nhập lại đúng tài khoản cũ (phiên mới, cùng tên) thì tự kiểm lại; phiên vừa bị xoá thì giữ kết quả kiểm", async () => {
+    const expired = result({ message: "phiên QQ阅读 đã hết hạn — bấm Đăng nhập lại" });
+    vi.mocked(extAccountCheck).mockResolvedValue(expired);
+    const props = { root: "D:\\s", busy: false, onLogin: vi.fn(), onConfig: vi.fn() };
+    const { rerender } = render(<AccountLine {...props} config={config({ loggedIn: true, account: "1234567", hasData: true, loggedAt: 100 })} />);
+    await waitFor(() => expect(screen.getByLabelText("Trạng thái Tài khoản QQ阅读")).toHaveTextContent("phiên QQ阅读 đã hết hạn"));
+
+    // Lần kiểm thấy hết hạn nên xoá phiên: đọc lại phiên (loggedAt null) không gọi kiểm lần nữa, giữ lời nhắn.
+    rerender(<AccountLine {...props} config={config({ hasData: true })} />);
+    await waitFor(() => expect(screen.getByLabelText("Trạng thái Tài khoản QQ阅读")).toHaveTextContent("phiên QQ阅读 đã hết hạn"));
+    expect(extAccountCheck).toHaveBeenCalledTimes(1);
+
+    // Cửa sổ đăng nhập bật lúc tải mục lục, đăng nhập đúng tài khoản cũ: phiên y hệt lúc đầu, chỉ mốc lưu phiên mới.
+    vi.mocked(extAccountCheck).mockResolvedValue(result({ loggedIn: true, name: "1234567" }));
+    rerender(<AccountLine {...props} config={config({ loggedIn: true, account: "1234567", hasData: true, loggedAt: 200 })} />);
+    await waitFor(() => expect(screen.getByLabelText("Trạng thái Tài khoản QQ阅读")).toHaveTextContent("đã đăng nhập: 1234567"));
+    expect(extAccountCheck).toHaveBeenCalledTimes(2);
   });
 
   it("kiểm lỗi thì báo, vẫn theo phiên đã lưu; Đăng xuất xoá phiên rồi kiểm lại", async () => {

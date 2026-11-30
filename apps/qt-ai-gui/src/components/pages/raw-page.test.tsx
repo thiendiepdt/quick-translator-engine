@@ -3,11 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RawPage } from "@/components/pages/raw-page";
-import { extAccountCheck, extLogin, rawClear, rawDownload, rawFiles, rawInfo, rawSave, rawToc, rescanStory, revealFolder, type ExtConfig, type RawInfo, type RawToc } from "@/lib/api";
+import { extAccountCheck, extConfig, extLogin, rawClear, rawDownload, rawFiles, rawInfo, rawSave, rawToc, rescanStory, revealFolder, type ExtConfig, type RawInfo, type RawToc } from "@/lib/api";
 import { resetRawChecks, useRawNew } from "@/store/raw-check";
 import { useStoryStore } from "@/store/story";
 
 vi.mock("@/lib/api", () => ({
+  extConfig: vi.fn(),
   extLogin: vi.fn(),
   extAccountCheck: vi.fn(),
   extSaveAuth: vi.fn(),
@@ -82,6 +83,8 @@ describe("RawPage", () => {
     vi.mocked(rawDownload).mockReset().mockResolvedValue({ saved: [2, 4], short: [4], locked: [], failed: [], cancelled: false });
     vi.mocked(rescanStory).mockReset().mockResolvedValue({} as never);
     vi.mocked(rawClear).mockReset().mockResolvedValue({ moved: 1, backup: "D:\\lib\\demo\\work\\raw-backup\\xoa-1" });
+    // Đọc lại phiên sau lượt tải: mặc định không trả (phiên không đổi).
+    vi.mocked(extConfig).mockReset().mockReturnValue(new Promise<ExtConfig>(() => undefined));
     useStoryStore.setState({ root: "D:\\lib\\demo", setSnapshot: vi.fn(), setPage: vi.fn() } as never);
     resetRawChecks();
   });
@@ -325,7 +328,7 @@ describe("RawPage", () => {
       name: "Demo",
       auth: { required: true, schemes: [{ id: "apiKey", label: "API key", fields: [{ key: "apiKey", label: "API key", kind: "secret" }] }], scheme: "apiKey", values: {}, filled: ["apiKey"] },
       settings: [],
-      session: { loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false },
+      session: { loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false, loggedAt: null },
       secretStore: "keyring",
       cacheBytes: 0,
       sharedAuth: null,
@@ -339,7 +342,7 @@ describe("RawPage", () => {
         { key: "vip", label: "Tải chương VIP", kind: "boolean", choices: [], default: false, scope: "story", value: null, filled: false },
       ],
     });
-    vi.mocked(extLogin).mockReset().mockResolvedValue({ config: { ...config, session: { loggedIn: true, expiresAt: null, hasData: true, account: null, guest: false } }, hasLogin: true });
+    vi.mocked(extLogin).mockReset().mockResolvedValue({ config: { ...config, session: { loggedIn: true, expiresAt: null, hasData: true, account: null, guest: false, loggedAt: null } }, hasLogin: true });
     const user = userEvent.setup();
     render(<RawPage />);
     expect(await screen.findByLabelText("Trạng thái auth")).toHaveTextContent("Đã nhập auth: API key");
@@ -384,7 +387,7 @@ describe("RawPage", () => {
       name: "Demo",
       auth: { required: true, schemes: [{ id: "apiKey", label: "API key", fields: [{ key: "apiKey", label: "API key", kind: "secret" }] }], scheme: "apiKey", values: {}, filled: ["apiKey"] },
       settings: [],
-      session: { loggedIn: true, expiresAt: null, hasData: true, account: null, guest: true },
+      session: { loggedIn: true, expiresAt: null, hasData: true, account: null, guest: true, loggedAt: null },
       secretStore: "keyring",
       cacheBytes: 0,
       sharedAuth: null,
@@ -406,13 +409,43 @@ describe("RawPage", () => {
     expect(extAccountCheck).toHaveBeenCalledTimes(2);
   });
 
+  it("vào trang mà lượt tải mục lục bật cửa sổ đăng nhập (phiên hết hạn): tải xong đọc lại phiên, dòng tài khoản tự kiểm lại", async () => {
+    const config: ExtConfig = {
+      id: ext.id,
+      name: "Demo",
+      auth: null,
+      settings: [],
+      session: { loggedIn: true, expiresAt: null, hasData: true, account: "1234567", guest: false, loggedAt: 100 },
+      secretStore: "keyring",
+      cacheBytes: 0,
+      sharedAuth: null,
+      account: { title: "Tài khoản QQ阅读", required: false, help: null },
+    };
+    vi.mocked(rawInfo).mockResolvedValue({ ...info, extConfig: config });
+    vi.mocked(extAccountCheck)
+      .mockReset()
+      .mockResolvedValueOnce({ config, status: { loggedIn: false, name: null, message: "phiên QQ阅读 đã hết hạn — bấm Đăng nhập lại", checked: true }, checkedAt: 0 })
+      .mockResolvedValue({ config, status: { loggedIn: true, name: "1234567", message: null, checked: true }, checkedAt: 0 });
+    // Cửa sổ bật trong lúc tải mục lục, đăng nhập lại đúng tài khoản cũ: chỉ mốc lưu phiên đổi.
+    vi.mocked(extConfig).mockResolvedValue({ ...config, session: { ...config.session, loggedAt: 200 } });
+    let giveToc: (value: RawToc) => void = () => undefined;
+    vi.mocked(rawToc).mockReturnValue(new Promise<RawToc>((resolve) => (giveToc = resolve)));
+    render(<RawPage />);
+    await waitFor(() => expect(screen.getByLabelText("Trạng thái Tài khoản QQ阅读")).toHaveTextContent("phiên QQ阅读 đã hết hạn"));
+    expect(extConfig).not.toHaveBeenCalled();
+    giveToc(toc);
+    await waitFor(() => expect(screen.getByLabelText("Trạng thái Tài khoản QQ阅读")).toHaveTextContent("đã đăng nhập: 1234567"));
+    expect(extConfig).toHaveBeenCalledWith(ext.id);
+    expect(extAccountCheck).toHaveBeenCalledTimes(2);
+  });
+
   it("auth bắt buộc chưa nhập thì báo và khoá Đăng nhập", async () => {
     const config: ExtConfig = {
       id: ext.id,
       name: "Demo",
       auth: { required: true, schemes: [{ id: "apiKey", label: "API key", fields: [{ key: "apiKey", label: "API key", kind: "secret" }] }], scheme: null, values: {}, filled: [] },
       settings: [],
-      session: { loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false },
+      session: { loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false, loggedAt: null },
       secretStore: "keyring",
       cacheBytes: 0,
       sharedAuth: null,

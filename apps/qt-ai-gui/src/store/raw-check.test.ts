@@ -40,6 +40,28 @@ describe("raw-check", () => {
     expect(useRawNew.getState().counts["D:\\s"]).toBe(0);
   });
 
+  it("lượt nền không mở cửa sổ: cần đăng nhập thì chấm cảnh báo; trang Tải raw dùng lại lượt đó mà hỏng vì cần đăng nhập thì tải lại được mở cửa sổ", async () => {
+    const needs = Object.assign(new Error("Tài khoản QQ阅读 cần đăng nhập lại — mở trang Tải raw để đăng nhập"), { kind: "needs_login" });
+    vi.mocked(rawToc).mockRejectedValueOnce(needs);
+    await expect(loadRawToc("D:\\s", { background: true })).rejects.toBe(needs);
+    expect(rawToc).toHaveBeenLastCalledWith("D:\\s", undefined, true);
+    expect(useRawNew.getState().problems["D:\\s"]).toBe("Tài khoản QQ阅读 cần đăng nhập lại — mở trang Tải raw để đăng nhập");
+    expect(useRawNew.getState().counts["D:\\s"]).toBeNull();
+
+    // Lượt nền còn đang chạy lúc vào trang Tải raw.
+    let fail: (error: Error) => void = () => undefined;
+    vi.mocked(rawToc).mockReset().mockReturnValueOnce(new Promise<RawToc>((_resolve, reject) => (fail = reject))).mockResolvedValue(toc);
+    const background = loadRawToc("D:\\v", { background: true });
+    const page = loadRawToc("D:\\v");
+    await vi.waitFor(() => expect(rawToc).toHaveBeenCalledTimes(1));
+    fail(needs);
+    await expect(background).rejects.toBe(needs);
+    expect(await page).toBe(toc);
+    expect(rawToc).toHaveBeenCalledTimes(2);
+    expect(rawToc).toHaveBeenLastCalledWith("D:\\v", undefined, false);
+    expect(useRawNew.getState().problems["D:\\v"]).toBeNull();
+  });
+
   it("chưa đủ cài đặt thì không gọi extension", async () => {
     vi.mocked(rawInfo).mockResolvedValue({ ...info, extConfig: { auth: { required: true, scheme: null } } } as unknown as RawInfo);
     expect(await loadRawToc("D:\\t")).toBeNull();
@@ -57,7 +79,7 @@ describe("raw-check", () => {
     expect(with_({ candidates: [info.extension!, info.extension!], extension: null })).toBe("có 2 extension khớp link, chưa chọn cái nào");
     expect(with_({ extConfig: null })).toBeNull();
     const account = { title: "Tài khoản QQ阅读", required: true, help: null };
-    const session = (over: object) => ({ loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false, ...over });
+    const session = (over: object) => ({ loggedIn: false, expiresAt: null, hasData: false, account: null, guest: false, loggedAt: null, ...over });
     const withAccount = (over: object) => with_({ extConfig: { ...info.extConfig!, auth: null, account, session: session(over) } });
     expect(withAccount({})).toBe("chưa đăng nhập Tài khoản QQ阅读");
     expect(withAccount({ loggedIn: true, guest: true })).toBe("chưa đăng nhập Tài khoản QQ阅读");

@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  extConfig,
   extLogin,
   onRawProgress,
   rawDownload,
@@ -78,6 +79,18 @@ export function RawPage() {
   /** Tăng sau mỗi lượt tải / dọn raw để tab "Raw trong máy" đọc lại. */
   const [localVersion, setLocalVersion] = useState(0);
 
+  /**
+   * Lượt tải mục lục / tải chương có thể đã bật cửa sổ đăng nhập (phiên hết hạn) và lưu phiên mới: đọc lại phiên để
+   * dòng tài khoản thấy mốc đăng nhập mới mà kiểm lại, khỏi phải bấm Kiểm tra.
+   */
+  function refreshSession(id: string | undefined) {
+    if (!id) return;
+    extConfig(id).then(
+      (config) => setInfo((current) => (current?.extConfig?.id === id ? { ...current, extConfig: config } : current)),
+      () => undefined,
+    );
+  }
+
   function applyInfo(next: RawInfo) {
     setInfo(next);
     setUrl(next.rawUrl);
@@ -103,7 +116,11 @@ export function RawPage() {
             if (view.lastIndex) setAnchor(String(view.lastIndex));
           })
           .catch((error: unknown) => alive && toast.error(message(error)))
-          .finally(() => alive && setBusy(undefined));
+          .finally(() => {
+            if (!alive) return;
+            setBusy(undefined);
+            refreshSession(next.extConfig?.id);
+          });
       },
       (error: unknown) => toast.error(message(error)),
     );
@@ -213,6 +230,7 @@ export function RawPage() {
       toast.error(message(error));
     } finally {
       setBusy(undefined);
+      refreshSession(info?.extConfig?.id);
     }
   }
 
@@ -234,6 +252,7 @@ export function RawPage() {
     } finally {
       setBusy(undefined);
       setLocalVersion((v) => v + 1);
+      refreshSession(info?.extConfig?.id);
     }
   }
 

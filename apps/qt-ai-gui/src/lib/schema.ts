@@ -711,6 +711,8 @@ export const extConfigSchema = z.object({
     account: z.string().nullable().default(null),
     /** Phiên khách: chưa đăng nhập tài khoản trang nguồn. */
     guest: z.boolean().default(false),
+    /** Lúc lưu phiên (ms): đổi mỗi lần đăng nhập, kể cả đăng nhập lại đúng tài khoản cũ. */
+    loggedAt: z.number().nullable().default(null),
   }),
   /** Tài khoản trang nguồn (khối `account` của manifest) — hiện riêng với auth ở trang Tải raw. */
   account: z.object({ title: z.string(), required: z.boolean(), help: z.string().nullable() }).nullable().default(null),

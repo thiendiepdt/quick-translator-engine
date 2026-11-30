@@ -32,26 +32,30 @@ export function AccountLine({ root, config, busy, onLogin, onConfig }: Props) {
   const [saved, setSaved] = useState<Check>();
   const [forcing, setForcing] = useState(false);
   const [working, setWorking] = useState(false);
-  // Đổi extension hoặc phiên đổi (đăng nhập, đăng xuất) thì kiểm lại.
-  const key = `${root}|${config.id}|${config.session.loggedIn}|${config.session.guest}|${config.session.account ?? ""}`;
+  // Đổi extension hoặc phiên đổi (đăng nhập, đăng xuất) thì kiểm lại. `loggedAt` đổi mỗi lần lưu phiên: đăng nhập
+  // lại đúng tài khoản cũ (nút Đăng nhập lại, hay cửa sổ bật lúc tải) để lại phiên y hệt (đã đăng nhập | không khách |
+  // cùng tên) — thiếu nó thì kết quả "phiên hết hạn" cũ cứ nằm đó tới khi bấm Kiểm tra.
+  const session = config.session;
+  const loggedAt = session.loggedAt;
+  const key = `${root}|${config.id}|${session.loggedIn}|${session.guest}|${session.account ?? ""}|${loggedAt ?? ""}`;
 
   useEffect(() => {
     let alive = true;
-    loadAccountCheck(root, config.id).then(
+    loadAccountCheck(root, config.id, false, loggedAt).then(
       (result) => alive && setSaved({ kind: "ok", result, key }),
       (error: unknown) => alive && setSaved({ kind: "error", error: message(error), key }),
     );
     return () => {
       alive = false;
     };
-  }, [root, config.id, key]);
+  }, [root, config.id, key, loggedAt]);
 
   const check = saved?.key === key ? saved : undefined;
   const checking = forcing || !check;
 
   function recheck() {
     setForcing(true);
-    loadAccountCheck(root, config.id, true)
+    loadAccountCheck(root, config.id, true, loggedAt)
       .then(
         (result) => setSaved({ kind: "ok", result, key }),
         (error: unknown) => setSaved({ kind: "error", error: message(error), key }),

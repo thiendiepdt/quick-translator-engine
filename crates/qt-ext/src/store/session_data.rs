@@ -39,6 +39,10 @@ pub struct LoginRecord {
     /// Phiên khách: chưa đăng nhập tài khoản trang nguồn, vẫn tải được phần không cần tài khoản.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guest: bool,
+    /// Lúc lưu phiên (ms từ 1970), `set_login` tự ghi. App dựa vào mốc này để biết vừa đăng nhập lại — kể cả đăng
+    /// nhập lại đúng tài khoản cũ (cửa sổ bật lúc tải) — mà kiểm lại tài khoản.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logged_at: Option<i64>,
 }
 
 impl LoginRecord {
@@ -63,6 +67,8 @@ pub struct SessionStatus {
     pub account: Option<String>,
     /// Phiên khách (chưa đăng nhập tài khoản trang nguồn).
     pub guest: bool,
+    /// Lúc lưu phiên (ms từ 1970): đổi mỗi lần đăng nhập, kể cả đăng nhập lại đúng tài khoản cũ.
+    pub logged_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -178,6 +184,7 @@ impl SessionData {
     }
 
     pub fn set_login(&self, record: LoginRecord) -> Result<(), ExtError> {
+        let record = LoginRecord { logged_at: Some(now_ms()), ..record };
         self.update(|f| f.login = Some(record))
     }
 
@@ -205,7 +212,8 @@ impl SessionData {
             expires_at: login.as_ref().and_then(|l| l.expires_at),
             has_data: !file.values.is_empty() || file.login.is_some() || !file.cookies.is_empty(),
             account: login.as_ref().and_then(|l| l.account.clone()),
-            guest: login.is_some_and(|l| l.guest),
+            guest: login.as_ref().is_some_and(|l| l.guest),
+            logged_at: login.and_then(|l| l.logged_at),
         }
     }
 }
@@ -275,7 +283,13 @@ mod tests {
         data.set_login(LoginRecord { token: Some("tk".into()), expires_at: Some(far), data: json!({ "uid": 7 }), ..Default::default() }).unwrap();
         data.set("giu", json!(true), None).unwrap();
         assert_eq!(data.login().unwrap().token.as_deref(), Some("tk"));
-        assert_eq!(data.status(), SessionStatus { logged_in: true, expires_at: Some(far), has_data: true, ..Default::default() });
+        let status = data.status();
+        assert!(status.logged_at.is_some_and(|at| at <= now_ms()), "set_login ghi lúc lưu phiên");
+        assert_eq!(status, SessionStatus { logged_in: true, expires_at: Some(far), has_data: true, logged_at: status.logged_at, ..Default::default() });
+        // Đăng nhập lại đúng tài khoản cũ: phiên y hệt nhưng mốc đổi — app biết để kiểm lại tài khoản.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        data.set_login(LoginRecord { token: Some("tk".into()), expires_at: Some(far), data: json!({ "uid": 7 }), ..Default::default() }).unwrap();
+        assert!(data.status().logged_at > status.logged_at);
         assert_eq!(SessionData::open(Some(path.clone()), "v").login().unwrap().data, json!({ "uid": 7 }));
 
         data.set_login(LoginRecord { token: Some("tk".into()), expires_at: Some(now_ms() + 10_000), ..Default::default() }).unwrap();

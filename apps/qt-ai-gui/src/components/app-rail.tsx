@@ -81,9 +81,10 @@ export function AppRail() {
   const rawEpoch = useRawNew((s) => s.epoch);
 
   // Mở truyện: tải mục lục nền (chỉ khi đã đủ cài đặt tải raw) để biết số chương mới; chưa đủ thì icon có chấm
-  // cảnh báo kèm lý do. Trang Tải raw dùng lại kết quả. Đổi extension / kho / auth thì kiểm lại.
+  // cảnh báo kèm lý do. Trang Tải raw dùng lại kết quả. Đổi extension / kho / auth thì kiểm lại. Lượt nền không mở
+  // cửa sổ đăng nhập — phiên hết hạn thì icon báo, vào trang Tải raw mới đăng nhập.
   useEffect(() => {
-    if (root) loadRawToc(root).catch(() => undefined);
+    if (root) loadRawToc(root, { background: true }).catch(() => undefined);
   }, [root, rawEpoch]);
 
   // Ctrl+Shift+F mở trang Tìm & thay như ô tìm trong cả dự án của các trình soạn thảo.

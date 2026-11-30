@@ -218,7 +218,7 @@ fn parse_login(value: Value) -> Result<LoginRecord, ExtError> {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err(ExtError::LoginFailed("login: guest phải là true/false".into())),
     };
-    Ok(LoginRecord { token, expires_at, data: object.get("data").cloned().unwrap_or(Value::Null), account, guest })
+    Ok(LoginRecord { token, expires_at, data: object.get("data").cloned().unwrap_or(Value::Null), account, guest, logged_at: None })
 }
 
 /// Kết quả hàm `account(ctx)`: `{ loggedIn, name?, message? }`.

@@ -521,9 +521,12 @@ export const rawSave = (
   root: string,
   settings: { rawUrl: string; extension: string; fileTemplate: string; storySettings?: { extension: string; values: ExtValues }; inApp: boolean },
 ) => call("raw_save", { root, ...settings }, (v) => rawInfoSchema.parse(v));
-/** Gọi `toc` của extension rồi khớp với raw đã có. `anchor`: chương cuối đã có là mục số mấy (khi lệch tiêu đề). */
-export const rawToc = (root: string, anchor?: number) =>
-  call("raw_toc", { root, anchor: anchor ?? null }, (v) => rawTocSchema.parse(v));
+/**
+ * Gọi `toc` của extension rồi khớp với raw đã có. `anchor`: chương cuối đã có là mục số mấy (khi lệch tiêu đề).
+ * `background`: lượt nền của thanh bên — không mở cửa sổ hiện; cần đăng nhập thì lỗi kind `needs_login`.
+ */
+export const rawToc = (root: string, anchor?: number, background = false) =>
+  call("raw_toc", { root, anchor: anchor ?? null, background }, (v) => rawTocSchema.parse(v));
 /** Tải chương; tiến độ qua `onRawProgress`. Xong thì Rust đã quét raw/ (chương mới vào hàng đợi). */
 export const rawDownload = (root: string, mode: RawMode, ids: string[], anchor?: number) =>
   call("raw_download", { root, mode, ids, anchor: anchor ?? null }, (v) => rawSummarySchema.parse(v));
