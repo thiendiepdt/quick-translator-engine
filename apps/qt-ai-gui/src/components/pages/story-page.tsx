@@ -35,6 +35,8 @@ import {
   type StoryGenre,
   GENRE_TONE_LABELS,
   STORY_POV_LABELS,
+  STORY_SPEECH_LABELS,
+  type StorySpeechChoice,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { selectCurrentRunning, useStoryStore } from "@/store/story";
@@ -106,6 +108,7 @@ export function StoryPage() {
   const genreNames = useWatch({ control: form.control, name: "genreNames" });
   const genreTone = useWatch({ control: form.control, name: "genreTone" });
   const genrePov = useWatch({ control: form.control, name: "genrePov" }) ?? "unset";
+  const genreSpeech = useWatch({ control: form.control, name: "genreSpeech" }) ?? "unset";
   const voice = useWatch({ control: form.control, name: "voice" }) ?? "";
   const toneRules = useWatch({ control: form.control, name: "toneRules" }) ?? "";
   // Ngôi kể đoán từ raw (≤60 chương): đọc một lần mỗi truyện để cảnh báo khi ô Ngôi kể lệch raw.
@@ -362,6 +365,27 @@ export function StoryPage() {
                         </SelectContent>
                       </Select>
                     </Field>
+                    {genre.setting === "mixed" && (
+                      <Field id="genreSpeech" label="Tự xưng trong thoại" hint={STORY_SPEECH_LABELS[genreSpeech].hint}>
+                        <Select
+                          value={genreSpeech}
+                          onValueChange={(v) =>
+                            form.setValue("genreSpeech", v as StorySpeechChoice, { shouldDirty: true })
+                          }
+                        >
+                          <SelectTrigger id="genreSpeech" aria-label="Tự xưng trong thoại">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(["unset", "ta"] as const).map((id) => (
+                              <SelectItem key={id} value={id}>
+                                {STORY_SPEECH_LABELS[id].label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    )}
                   </div>
                   {povNotices({
                     report: povReport,

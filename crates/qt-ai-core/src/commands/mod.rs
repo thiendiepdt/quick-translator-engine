@@ -9,3 +9,4 @@ pub mod status;
 pub mod export;
 pub mod reset;
 pub mod sync_progress;
+pub mod lint;

@@ -375,7 +375,7 @@ pub fn tidy_chapter_title(line: &str) -> String {
     // `42~ Mở lòng` (raw `42~敞开心扉`, thieu-gia 24 chương): số trần kèm `~` cũng là tiêu đề chương.
     let line = BARE_TILDE.replace(line.trim(), "Chương $1: ").into_owned();
     let Some(caps) = CHAPTER_HEAD.captures(line.trim()) else { return line };
-    let mut name = caps[2].trim().to_string();
+    let mut name = circled_to_digits(caps[2].trim());
     while let Some(note) = AUTHOR_NOTE.find(&name) {
         name.truncate(note.start());
     }
@@ -383,6 +383,83 @@ pub fn tidy_chapter_title(line: &str) -> String {
         "" => caps[1].to_string(),
         name => format!("{}: {name}", &caps[1]),
     }
+}
+
+/// Giá trị một ký tự số khoanh tròn: ①–⑳, ❶–❿, ⓪.
+fn circled_value(c: char) -> Option<u32> {
+    match c {
+        '①'..='⑳' => Some(c as u32 - '①' as u32 + 1),
+        '❶'..='❿' => Some(c as u32 - '❶' as u32 + 1),
+        '⓪' => Some(0),
+        _ => None,
+    }
+}
+
+/// Chuỗi số khoanh tròn liền nhau → số thường, ghép theo chữ số như tác giả viết (`①①` = 11, `⑩` = 10). Số dính
+/// chữ phía trước thì cách một dấu cách (`Phần②` → `Phần 2`).
+fn circled_to_digits(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let Some(value) = circled_value(c) else {
+            out.push(c);
+            continue;
+        };
+        if out.chars().last().is_some_and(char::is_alphanumeric) {
+            out.push(' ');
+        }
+        out.push_str(&value.to_string());
+        while let Some(value) = chars.peek().copied().and_then(circled_value) {
+            out.push_str(&value.to_string());
+            chars.next();
+        }
+    }
+    out
+}
+
+/// Tên tiêu đề với mọi cụm số (Ả Rập, full-width, chữ Hán, khoanh tròn) gộp thành một dấu `#`.
+pub fn series_mask(name: &str) -> String {
+    let is_number = |c: char| c.is_ascii_digit() || ('０'..='９').contains(&c) || NUM.contains(c) || circled_value(c).is_some();
+    let mut out = String::new();
+    for c in name.chars() {
+        if is_number(c) {
+            if !out.ends_with('#') {
+                out.push('#');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Tiêu đề cùng loạt có số nằm giữa tên (`沧澜爽五把` → `沧澜爽六把`): đuôi cố định của `settle_title` không ép
+/// được vì số nằm trong câu dịch ("Quậy năm phen sướng tay ở Thương Lan"). Tìm tên gần nhất trong sổ cùng khuôn
+/// (chỉ khác phần số, ngoài số còn ≥2 chữ) rồi dặn model giữ khung câu đó. Tên đã có trong sổ, hay không có số → None.
+pub fn series_hint(book: &TitleBook, raw_first: &str) -> Option<String> {
+    let source = parse_source_title(raw_first)?;
+    if book.target(&source.name).is_some() {
+        return None;
+    }
+    let mask = series_mask(&source.name);
+    if !mask.contains('#') || mask.chars().filter(|c| *c != '#').count() < 2 {
+        return None;
+    }
+    let (previous, target) = book
+        .titles
+        .iter()
+        .rev()
+        .filter(|(name, target)| *name != &source.name && !target.trim().is_empty())
+        .find(|(name, _)| series_mask(name) == mask)?;
+    Some(format!(
+        "\n# Tiêu đề chương\n\nTiêu đề chương này cùng loạt với một chương trước: `{previous}` đã dịch là `{}`. Dịch tiêu đề chương này theo đúng khung câu đó, chỉ đổi phần số cho khớp raw (số khoanh tròn ①①, ⑫ viết thành số thường 11, 12).\n",
+        target.trim()
+    ))
+}
+
+/// Gợi ý loạt tiêu đề cho chương có raw `source` (đọc `titles.json`); rỗng khi không có.
+pub fn title_hint_for(paths: &StoryPaths, source: &str) -> String {
+    first_line(source).and_then(|line| series_hint(&load_titles(paths), &line)).unwrap_or_default()
 }
 
 /// Thay dòng đầu không rỗng của bản dịch bằng `line`.

@@ -623,6 +623,11 @@ fn hon_hop_doc_thoai_mac_dinh_ta() {
     assert!(!got.contains("`mình` ở cảnh hiện đại"));
 }
 
+fn ta_everywhere(mut story: StoryConfig) -> StoryConfig {
+    story.genre.speech = Some(qt_ai_core::story::StorySpeech::Ta);
+    story
+}
+
 #[test]
 fn hon_hop_cap_con_tu_xung_toi_dua_ra_xet_lai_khong_nam_trong_danh_sach_giu() {
     let story = story(
@@ -630,6 +635,8 @@ fn hon_hop_cap_con_tu_xung_toi_dua_ra_xet_lai_khong_nam_trong_danh_sach_giu() {
         &[("刘源", "Lưu Nguyên"), ("林薇薇", "Lâm Vi Vi"), ("苏清雪", "Tô Thanh Tuyết")],
         &[("刘源→林薇薇", "tôi–cô"), ("林薇薇→刘源", "tôi–trưởng khoa"), ("刘源→苏清雪", "anh–em")],
     );
+    // Chế độ `ta` mọi cảnh (đô thị tu tiên) phải chọn tay; hỗn hợp mặc định tự xưng theo cảnh.
+    let story = ta_everywhere(story);
     let source = "刘源看着林薇薇，又看了看苏清雪。";
     let got = build_chapter_prompt(&TranslationGlossary::new(), &story, &Cast::default(), "0010", source);
     let section = &got[got.find("\n# Nhân vật và xưng hô trong chương\n").unwrap()..];
@@ -733,6 +740,7 @@ fn hon_hop_cap_toi_uu_tien_khoi_tu_xung_moi_hon_khoi_than_mat() {
         &[("刘源", "Lưu Nguyên"), ("苏昊", "Tô Hạo")],
         &[("苏昊→刘源", "tôi–tiền bối"), ("刘源→苏昊", "tôi–cậu")],
     );
+    let story = ta_everywhere(story);
     let got = build_chapter_prompt(&TranslationGlossary::new(), &story, &Cast::default(), "0105", "苏昊对刘源说：“前辈的老婆真好。”");
     let section = &got[got.find("\n# Nhân vật và xưng hô trong chương\n").unwrap()..];
     let (_, legacy) = section.split_once("Cặp còn tự xưng `tôi`").expect("có khối tự xưng mới");

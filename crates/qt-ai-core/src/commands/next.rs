@@ -65,6 +65,7 @@ fn write_prompt_file(paths: &StoryPaths, story: &StoryConfig, id: &str, via: Via
     let base_glossary = crate::base::BaseStore::from_env().glossary(story.genre.setting);
     let cast = crate::cast::load_cast(paths);
     let system = build_chapter_prompt(&base_glossary, story, &cast, id, &source);
+    let system = crate::prompt::with_chapter_note(system, &crate::titles::title_hint_for(paths, &source));
     let unpaired = crate::prompt::chapter_unpaired(&base_glossary, story, &cast, id, &source);
     let payload = labeled_source_payload(&paragraphs_of(&source));
     // Gợi ý thuật ngữ lặp nhiều chương chưa có mục (规培, 玉简…) nối sau dòng nhân vật chưa có cặp.

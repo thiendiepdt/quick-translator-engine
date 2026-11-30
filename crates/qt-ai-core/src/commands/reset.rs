@@ -22,7 +22,7 @@ fn backup_path(path: &Path) -> PathBuf {
 /// Đưa truyện về như lúc vừa tạo để dịch lại từ đầu sau khi app đổi lớn: hồ sơ chỉ còn tên + link, glossary
 /// và bảng nhân vật xoá sạch, mọi chương về hàng đợi, work/ dọn. `raw/`, `out/` (kể cả .bak), `export/` và
 /// cài đặt harness giữ nguyên; bản dịch cũ trong out/ chỉ bị đè khi chương đó được dịch lại. Bản trước reset
-/// nằm ở `story.json.bak`, `state.json.bak`, `cast.json.bak`, `titles.json.bak`. AGENTS.md + workflows bị ép về template hiện tại,
+/// nằm ở `story.json.bak`, `state.json.bak`, `cast.json.bak`, `titles.json.bak`, `glossary-pending.json.bak`. AGENTS.md + workflows bị ép về template hiện tại,
 /// bản sửa tay lưu `.bak` cạnh đó.
 pub fn run_reset(root: &Path, qt_ai_command: &str) -> Result<ResetOutcome> {
     let paths = story_paths(&resolve_root(root));
@@ -39,6 +39,12 @@ pub fn run_reset(root: &Path, qt_ai_command: &str) -> Result<ResetOutcome> {
     if paths.titles_json.exists() {
         let titles_bak = backup_path(&paths.titles_json);
         fs::rename(&paths.titles_json, &titles_bak).map_err(CoreError::io(&titles_bak))?;
+    }
+    // Câu hỏi nghi trùng của glossary tự học cũng thuộc lần dịch cũ (glossary bị xoá sạch ngay dưới).
+    let pending = crate::glossary_pending::pending_path(&paths);
+    if pending.exists() {
+        let pending_bak = backup_path(&pending);
+        fs::rename(&pending, &pending_bak).map_err(CoreError::io(&pending_bak))?;
     }
     let mut story = StoryConfig::empty();
     story.name = old_story.name;

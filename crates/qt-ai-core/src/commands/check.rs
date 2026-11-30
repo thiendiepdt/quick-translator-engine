@@ -157,7 +157,7 @@ fn check_chapter(root: &Path, id: &str, record: bool) -> Result<CheckResult> {
         .filter(|(_, p)| p.as_deref().is_some_and(|p| mojibake_score(p) > 0))
         .map(|(i, _)| i + 1)
         .collect();
-    let mut violations = check_violations(&final_text, &story.check_rules, story.genre.setting);
+    let mut violations = check_violations(&final_text, &story.check_rules, &story.genre);
     violations.extend(garbled.iter().map(|label| paragraph_violation(&parsed, label - 1, MOJIBAKE_ISSUE.to_string())));
     // Âm tiết không thể có trong tiếng Việt (model sinh hỏng: "mồhôi", "pháthuy") — vi phạm mềm: vào soát, model sửa
     // hoặc giữ chữ lóng cố ý. Riêng phía Rust như mojibake; đoạn đã dính mojibake thì không kể thêm.

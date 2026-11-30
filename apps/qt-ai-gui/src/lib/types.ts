@@ -53,6 +53,8 @@ export type GenreSetting = StoryGenre["setting"];
 export type GenreNames = StoryGenre["names"];
 export type GenreTone = StoryGenre["tone"];
 export type StoryPov = NonNullable<StoryGenre["pov"]>;
+/** Lựa chọn trên form: "unset" = mặc định theo cảnh (không ghi field), "ta" = `ta` mọi cảnh. */
+export type StorySpeechChoice = "unset" | "ta";
 export type StoryDefaults = z.infer<typeof storyDefaultsSchema>;
 export type CheckRule = z.infer<typeof checkRuleSchema>;
 export type BaseView = z.infer<typeof baseViewSchema>;
@@ -86,6 +88,17 @@ export const GENRE_TONE_LABELS: Record<GenreTone, { label: string; hint: string 
   youth: {
     label: "Thanh xuân, đời thường",
     hint: "Đô thị nhẹ nhàng, giải trí văn, học đường: thoại người trẻ tự nhiên, lời kể ấm, đoạn tả nhạc/cảm xúc giữ độ bay bổng; chèn thêm mục giọng",
+  },
+};
+/** Tự xưng trong thoại của truyện hỗn hợp; chỉ hiện khi bối cảnh là Hỗn hợp. */
+export const STORY_SPEECH_LABELS: Record<StorySpeechChoice, { label: string; hint: string }> = {
+  unset: {
+    label: "Theo cảnh (mặc định)",
+    hint: "Cảnh hiện đại tự xưng tôi / em / tớ theo quan hệ, cảnh cổ đại xưng ta — hợp vô hạn lưu, xuyên qua lại",
+  },
+  ta: {
+    label: "Ta ở mọi cảnh",
+    hint: "Đô thị tu tiên: cảnh cổ / hiện đại lẫn trong một chương, model dễ để lọt tôi vào cảnh cổ — chốt ta mọi cảnh",
   },
 };
 /** Ngôi kể; "unset" = chưa chọn, prompt như trước (ngôi ba, người kể ngôi một xưng ta). */

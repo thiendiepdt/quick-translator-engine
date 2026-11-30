@@ -142,13 +142,17 @@ pub const DEFAULT_RULES: &[(&str, &str, &str, Option<&str>)] = &[
     (r"(?<!\p{L})(?<!con )(?<!cô )(?:ngươi|nàng|bọn ta|các ngươi)(?!\p{L})(?!\s(?:thơ|dâu|tiên)(?!\p{L}))", "iu", "Xưng hô cổ trang trong truyện hiện đại → hắn/cô trong lời kể, tôi/anh/em trong thoại", Some("modern")),
     (r"(?<!\p{L})(?:thê tử|phu quân|lang quân|phụ thân|mẫu thân)(?!\p{L})", "iu", "Từ gia đình cổ trang → vợ/chồng/cha/mẹ", Some("modern")),
     // Hỗn hợp: tự xưng `ta` mọi cảnh. Bắt `tôi` nằm trong ngoặc kép; bỏ qua động từ 淬 (tôi luyện/tôi rèn/tôi thể).
-    (r#"[“"][^”"]*(?<!\p{L})tôi(?!\p{L})(?!\s+(?:luyện|rèn|thể)(?!\p{L}))"#, "iu", "Truyện hỗn hợp tự xưng `ta` trong thoại (hoặc theo quan hệ, thân phận: anh/em, con, vãn bối…), không `tôi`", Some("mixed")),
+    (r#"[“"][^”"]*(?<!\p{L})tôi(?!\p{L})(?!\s+(?:luyện|rèn|thể)(?!\p{L}))"#, "iu", MIXED_TOI_MESSAGE, Some("mixed")),
     // Lời kể (đầu dòng hoặc sau ngoặc đóng), bỏ dòng 【】 / [ ], dòng "Tên: …" và dòng ý nghĩ thầm nghĩ.
     (r#"(?:^(?![【\[])(?!.*(?:thầm nghĩ|nghĩ thầm|thầm nhủ|nghĩ bụng))(?![^:："“”]{1,40}[:：])|”)[^“”"]*?(?<!\p{L})(?:cậu ta|cậu ấy|anh ta|anh ấy|cô ấy|chị ấy|ông ta|ông ấy|bà ta|bà ấy)(?!\p{L})"#, "iu", "Lời kể ngôi ba hiện đại dùng hắn / cô, không cậu ta / anh ấy / cô ấy / ông ta (trong thoại thì được)", Some("modern")),
     (r#"(?:^(?![【\[])(?!.*(?:thầm nghĩ|nghĩ thầm|thầm nhủ|nghĩ bụng))(?![^:："“”]{1,40}[:：])|”)[^“”"]*?(?<!\p{L})(?:cậu ta|cậu ấy|anh ta|anh ấy|cô ấy|chị ấy|ông ta|ông ấy|bà ta|bà ấy)(?!\p{L})"#, "iu", "Lời kể ngôi ba hiện đại dùng hắn / cô, không cậu ta / anh ấy / cô ấy / ông ta (trong thoại thì được)", Some("mixed")),
     (r"(?<!\p{L})tổng tài(?!\p{L})", "iu", "tổng tài → tổng giám đốc", Some("modern")),
     (r"nói đạo", "i", "说道 → nói / đáp, không \"nói đạo\"", Some("modern")),
 ];
+
+/// Rule hỗn hợp bắt `tôi` trong ngoặc kép — bỏ khi truyện chọn tự xưng theo cảnh (`StoryGenre::scene_speech`).
+pub const MIXED_TOI_MESSAGE: &str =
+    "Truyện hỗn hợp tự xưng `ta` trong thoại (hoặc theo quan hệ, thân phận: anh/em, con, vãn bối…), không `tôi`";
 
 /// Luật người kể ngôi một xưng `ta` của ADVISORY_RULES (dòng kể không ngoặc kép mà có `tôi`) — `advisory_violations_for`
 /// bỏ khi hồ sơ chọn ngôi ba hoặc ngôi một xưng `tôi`.
@@ -210,7 +214,7 @@ pub(crate) fn han() -> &'static regex::Regex {
 
 /// Bỏ dấu tiếng Việt, giữ hoa/thường và đúng một ký tự ra cho một ký tự vào (đ → d) — vị trí trên chuỗi
 /// đã bỏ dấu trùng vị trí trên chuỗi gốc.
-pub(crate) fn fold_vietnamese(c: char) -> char {
+pub fn fold_vietnamese(c: char) -> char {
     const GROUPS: &[(&str, char)] = &[
         ("àáảãạăằắẳẵặâầấẩẫậ", 'a'),
         ("ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ", 'A'),
@@ -640,7 +644,9 @@ fn compile(pattern: &str, flags: &str, message: &str) -> Option<CompiledRule> {
         .map(|regex| CompiledRule { regex, message: message.to_string() })
 }
 
-pub fn check_violations(text: &str, configured: &[CheckRule], setting: GenreSetting) -> Vec<Violation> {
+pub fn check_violations(text: &str, configured: &[CheckRule], setting: impl Into<crate::story::Speech>) -> Vec<Violation> {
+    let speech: crate::story::Speech = setting.into();
+    let setting = speech.setting;
     // Rule riêng của truyện > bộ người dùng sửa ở app (file) > bộ cứng lọc theo bối cảnh.
     let mut rules: Vec<CompiledRule> = if configured.is_empty() {
         crate::base::BaseStore::from_env()
@@ -654,6 +660,10 @@ pub fn check_violations(text: &str, configured: &[CheckRule], setting: GenreSett
             .filter_map(|rule| compile(&rule.pattern, rule.flags.as_deref().unwrap_or(""), &rule.message))
             .collect()
     };
+    if speech.scene {
+        // Hỗn hợp tự xưng theo cảnh: `tôi` trong thoại cảnh hiện đại là đúng.
+        rules.retain(|rule| rule.message != MIXED_TOI_MESSAGE);
+    }
     let configured_patterns: HashSet<&str> = configured.iter().map(|rule| rule.pattern.as_str()).collect();
     rules.extend(
         MANDATORY_RULES

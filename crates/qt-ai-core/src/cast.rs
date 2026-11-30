@@ -4,7 +4,7 @@
 
 use crate::error::Result;
 use crate::prompt::glossary_entry_matches_source;
-use crate::story::{addressing_sides, natural_chapter_compare, GenreSetting, StringMap};
+use crate::story::{addressing_sides, natural_chapter_compare, GenreSetting, Speech, StringMap};
 use crate::story_fs::{write_atomic, StoryPaths};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -433,7 +433,8 @@ fn present_line(character: &PresentCharacter, setting: GenreSetting) -> String {
     }
 }
 
-fn addressing_rules(setting: GenreSetting) -> String {
+fn addressing_rules(speech: Speech) -> String {
+    let setting = speech.setting;
     let (ancient, modern) = match setting {
         GenreSetting::Ancient => (true, false),
         GenreSetting::Modern => (false, true),
@@ -455,6 +456,7 @@ fn addressing_rules(setting: GenreSetting) -> String {
     let own = match setting {
         GenreSetting::Ancient => "mặc định `ta`",
         GenreSetting::Modern => "mặc định `mình`",
+        GenreSetting::Mixed if speech.scene => "mặc định `ta` ở cảnh cổ đại, `mình` ở cảnh hiện đại",
         GenreSetting::Mixed => "mặc định `ta`",
     };
     rules.push(format!(
@@ -634,8 +636,9 @@ fn rank_mismatch(target: &str) -> bool {
 
 /// Cặp không được học theo bối cảnh: hỗn hợp tự xưng `ta` mọi cảnh (bỏ `tôi–…`), cổ đại bỏ mọi cặp kiểu hiện đại;
 /// cả hai bỏ cặp tự xưng `ta` với bề trên.
-fn pair_blocked(setting: GenreSetting, target: &str) -> bool {
-    match setting {
+fn pair_blocked(speech: Speech, target: &str) -> bool {
+    match speech.setting {
+        GenreSetting::Mixed if speech.scene => rank_mismatch(target),
         GenreSetting::Mixed => self_is_toi(target) || rank_mismatch(target),
         GenreSetting::Ancient => is_modern_pair(target) || rank_mismatch(target),
         GenreSetting::Modern => false,
@@ -700,8 +703,13 @@ pub fn pinned_relation_notes(pairs: &StringMap, cast: &Cast, source: &str) -> Ve
 /// Truyện hỗn hợp tự xưng `ta` mọi cảnh: cặp có mặt trong chương mà còn tự xưng `tôi` (học trước khi đổi luật)
 /// được đưa ra xét lại thay vì nằm trong danh sách phải giữ. Bỏ qua đôi đã có trong `reviews` và đôi có chiều
 /// bị người dùng ghim.
-pub fn legacy_self_pairs(pairs: &StringMap, cast: &Cast, setting: GenreSetting, reviews: &[PairReview]) -> Vec<PairReview> {
-    if setting != GenreSetting::Mixed {
+pub fn legacy_self_pairs(
+    pairs: &StringMap,
+    cast: &Cast,
+    setting: impl Into<Speech>,
+    reviews: &[PairReview],
+) -> Vec<PairReview> {
+    if !setting.into().mixed_ta() {
         return vec![];
     }
     let arrow = crate::story::ADDRESSING_ARROW;
@@ -734,18 +742,19 @@ pub fn legacy_self_pairs(pairs: &StringMap, cast: &Cast, setting: GenreSetting, 
 }
 
 /// tay/prompt riêng cũng nhận.
-pub fn addressing_rules_section(setting: GenreSetting) -> String {
+pub fn addressing_rules_section(setting: impl Into<Speech>) -> String {
     format!(
         "\n# Xưng hô\n\nCác luật này đứng trên mọi bảng đại từ và bảng kính ngữ phía trên.\n\n{}\n",
-        addressing_rules(setting)
+        addressing_rules(setting.into())
     )
 }
 
 /// X–Y áp cho 我/你 thường; danh xưng riêng và tên chỉ dùng đúng chỗ raw dùng (cặp `lão nương–ngươi` không được
 /// biến mọi 我 thành lão nương, cặp `ta–Bất Vi` không được thay mọi 你 bằng tên).
-fn pair_scope_note(setting: GenreSetting) -> String {
-    let own = match setting {
+fn pair_scope_note(speech: Speech) -> String {
+    let own = match speech.setting {
         GenreSetting::Modern => "đại từ thường của quan hệ",
+        GenreSetting::Mixed if speech.scene => "`ta` (hoặc theo vai vế) ở cảnh cổ đại, đại từ thường của quan hệ ở cảnh hiện đại",
         GenreSetting::Ancient | GenreSetting::Mixed => "`ta` (hoặc theo vai vế)",
     };
     format!(
@@ -760,9 +769,11 @@ pub fn chapter_addressing_section(
     pairs: &StringMap,
     since: &StringMap,
     reviews: &[PairReview],
-    setting: GenreSetting,
+    setting: impl Into<Speech>,
     chapter_id: &str,
 ) -> String {
+    let speech: Speech = setting.into();
+    let setting = speech.setting;
     let mut section = String::new();
     if !present.is_empty() {
         let list: Vec<String> = present.iter().map(|c| present_line(c, setting)).collect();
@@ -792,7 +803,7 @@ pub fn chapter_addressing_section(
             "\nCặp xưng hô đang dùng (chương đang dịch: ch.{}) — `甲→乙: X–Y` nghĩa là trong thoại 甲 tự xưng X và gọi 乙 là Y (cặp ngược `乙→甲` có mục riêng):\n\n{}\n\n{}\n\nĐây là cặp gần nhất đã ghi, kèm chương chốt; mặc định giữ. Nếu chương này cho thấy quan hệ hai người đã khác lúc chốt — thoại gọi nhau bằng danh xưng khác hẳn (师父/师尊, 主人, 夫君/相公/老公/老婆, 姐/哥, 宝贝…), hoặc đã thành người yêu, vợ chồng, thầy trò, chủ tớ, kết nghĩa, trở mặt thành thù — thì dịch theo quan hệ hiện tại cho cả hai chiều trong cả chương và khai lại cặp trong danh sách glossary đề xuất kèm `note`. Xưng hô chỉ của một cảnh (cải trang, giả làm, đóng kịch, trước mặt người ngoài, hồi tưởng, kiếp trước, mỉa mai) thì dịch theo cảnh nhưng không khai lại cặp.\n",
             chapter_label(chapter_id),
             list.join("\n"),
-            pair_scope_note(setting)
+            pair_scope_note(speech)
         ));
     }
     let legacy: Vec<&PairReview> = reviews.iter().filter(|review| review.kind == ReviewKind::LegacySelf).collect();
@@ -1068,8 +1079,9 @@ pub fn filter_new_pairs(
     pairs: Vec<crate::glossary::ExtractedPair>,
     names: &std::collections::HashSet<String>,
     cast: &Cast,
-    setting: GenreSetting,
+    setting: impl Into<Speech>,
 ) -> Vec<crate::glossary::ExtractedPair> {
+    let speech: Speech = setting.into();
     pairs
         .into_iter()
         .filter_map(|mut pair| {
@@ -1081,7 +1093,7 @@ pub fn filter_new_pairs(
                 return None;
             }
             pair.target = pair_text(&pair.target);
-            if pair_blocked(setting, &pair.target) {
+            if pair_blocked(speech, &pair.target) {
                 return None;
             }
             (!pair_gender_conflict(&pair.source, &pair.target, cast)).then_some(pair)
@@ -1116,8 +1128,9 @@ pub fn apply_address_changes(
     base: &StringMap,
     cast: &mut Cast,
     chapter_id: &str,
-    setting: GenreSetting,
+    setting: impl Into<Speech>,
 ) -> Vec<String> {
+    let speech: Speech = setting.into();
     let mut notes = Vec::new();
     for item in entries.as_array().into_iter().flatten() {
         let Some(record) = item.as_object() else { continue };
@@ -1129,7 +1142,7 @@ pub fn apply_address_changes(
             continue;
         };
         let target = pair_text(&target);
-        if pair_blocked(setting, &target) || title_unbacked(&target, raw) {
+        if pair_blocked(speech, &target) || title_unbacked(&target, raw) {
             continue;
         }
         if !base.contains_key(&key) && !cast.addressing.contains_key(&key) {

@@ -73,6 +73,24 @@ pub fn load_pending(paths: &StoryPaths) -> Vec<PendingEntry> {
     std::fs::read_to_string(pending_path(paths)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
+/// Bỏ câu hỏi mồ côi: mục mới (`source`) không còn trong glossary của truyện — reset, AI điền lại hồ sơ, hay người
+/// dùng xoá tay. Câu hỏi đó không còn gì để gộp hay Rà, lại chặn câu hỏi mới cùng khoá khi dịch lại.
+pub fn live_pending(pending: Vec<PendingEntry>, glossary: &Glossary) -> Vec<PendingEntry> {
+    pending
+        .into_iter()
+        .filter(|entry| glossary.iter().any(|(group, entries)| group != "addressing" && entries.contains_key(&entry.source)))
+        .collect()
+}
+
+/// Hàng chờ còn hiệu lực với glossary hiện tại của truyện (story.json hỏng → giữ nguyên hàng chờ).
+pub fn load_live_pending(paths: &StoryPaths) -> Vec<PendingEntry> {
+    let pending = load_pending(paths);
+    match load_story_config(paths) {
+        Ok(story) => live_pending(pending, &story.glossary),
+        Err(_) => pending,
+    }
+}
+
 pub fn save_pending(paths: &StoryPaths, pending: &[PendingEntry]) -> Result<()> {
     let path = pending_path(paths);
     if pending.is_empty() {
@@ -263,6 +281,27 @@ mod tests {
         assert_eq!(kind("尹戈凡", "Doãn Qua Phàm", "names"), Some(SimilarKind::Anagram));
         assert_eq!(kind("曼斯", "Mans", "names"), Some(SimilarKind::DotSegment));
         assert_eq!(kind("天罡", "Thiên Cang", "skills"), Some(SimilarKind::Prefix));
+    }
+
+    #[test]
+    fn bo_cau_hoi_mo_coi_khi_muc_moi_khong_con_trong_glossary() {
+        let entry = |source: &str| PendingEntry {
+            source: source.into(),
+            target: "x".into(),
+            category: "common".into(),
+            chapter: String::new(),
+            similar_source: String::new(),
+            similar_target: String::new(),
+            similar_category: String::new(),
+            kind: SimilarKind::OldUsage,
+            source_count: 0,
+            similar_count: 0,
+        };
+        // Reset / AI điền lại / xoá tay: glossary không còn 通关 → câu hỏi về nó vô nghĩa.
+        let g = glossary(&[("common", "倒计时", "đồng hồ đếm ngược"), ("names", "小鱼", "Tiểu Ngư")]);
+        let live = live_pending(vec![entry("通关"), entry("倒计时"), entry("小鱼")], &g);
+        let sources: Vec<&str> = live.iter().map(|e| e.source.as_str()).collect();
+        assert_eq!(sources, vec!["倒计时", "小鱼"]);
     }
 
     #[test]

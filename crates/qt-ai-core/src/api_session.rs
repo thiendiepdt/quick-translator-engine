@@ -487,7 +487,7 @@ Chỉ xuất các đoạn đã sửa, mỗi đoạn trọn vẹn và mở đầu
         let addressing = crate::cast::addressing_issues(chapter.paragraphs, &parsed, names, chapter.cast).len();
         let near = glossary_near_misses(chapter.paragraphs, &parsed, chapter.glossary).len();
         let syllables = text.iter().filter(|p| !crate::vn_syllable::suspect_syllables(p).is_empty()).count();
-        (han, check_violations(&final_text(text), &story.check_rules, story.genre.setting).len() + addressing + near + syllables)
+        (han, check_violations(&final_text(text), &story.check_rules, &story.genre).len() + addressing + near + syllables)
     };
     let mut reviewed = draft.to_vec();
     let fixed = patches.len();
@@ -572,6 +572,7 @@ fn run_chapter(
     let base_glossary = crate::base::BaseStore::from_env().glossary(story.genre.setting);
     let cast = crate::cast::load_cast(&paths);
     let system = build_chapter_prompt(&base_glossary, &story, &cast, id, &raw);
+    let system = crate::prompt::with_chapter_note(system, &crate::titles::title_hint_for(&paths, &raw));
     let glossary = merge_story_glossary(&base_glossary, Some(&story));
     let unpaired =
         crate::prompt::unpaired_line(&crate::prompt::chapter_unpaired(&base_glossary, &story, &cast, id, &raw));

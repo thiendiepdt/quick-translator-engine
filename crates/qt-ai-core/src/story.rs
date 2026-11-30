@@ -119,6 +119,45 @@ impl StoryPov {
     }
 }
 
+/// Tự xưng trong thoại của truyện hỗn hợp: theo cảnh (mặc định khi chưa chọn — cảnh hiện đại xưng `tôi`, `em`,
+/// `tớ`… theo quan hệ, cảnh cổ đại `ta`; review vô hạn lưu) hay `ta` mọi cảnh (chọn tay cho đô thị tu tiên, nơi cảnh
+/// cổ/hiện đại lẫn nhau trong chương — fix a16b87e). Bối cảnh khác hỗn hợp không dùng.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StorySpeech {
+    Ta,
+    Scene,
+}
+
+/// Bối cảnh + cách tự xưng của truyện hỗn hợp — đầu vào của luật xưng hô (cast) và rule kiểm tra. Hàm nhận
+/// `impl Into<Speech>`: đường dịch truyền `&StoryGenre` (hỗn hợp mặc định theo cảnh); chỗ gọi kiểu port truyền
+/// `GenreSetting` trần thì giữ luật của qt-web (`ta` mọi cảnh) để golden không đổi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Speech {
+    pub setting: GenreSetting,
+    /// Truyện hỗn hợp tự xưng theo cảnh (`StoryGenre::scene_speech`).
+    pub scene: bool,
+}
+
+impl Speech {
+    /// Hỗn hợp tự xưng `ta` ở mọi cảnh (mặc định của hỗn hợp).
+    pub fn mixed_ta(self) -> bool {
+        self.setting == GenreSetting::Mixed && !self.scene
+    }
+}
+
+impl From<GenreSetting> for Speech {
+    fn from(setting: GenreSetting) -> Self {
+        Speech { setting, scene: false }
+    }
+}
+
+impl From<&StoryGenre> for Speech {
+    fn from(genre: &StoryGenre) -> Self {
+        Speech { setting: genre.setting, scene: genre.scene_speech() }
+    }
+}
+
 /// Ba trục độc lập (port `StoryGenre` của qt-web). Thiếu/sai → ancient/han/neutral để truyện cũ không đổi.
 /// `tone` có `serde(default)` vì story.json cũ và payload GUI cũ không có field này. `pov` chưa chọn thì không ghi ra.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -129,12 +168,20 @@ pub struct StoryGenre {
     pub tone: GenreTone,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pov: Option<StoryPov>,
+    /// Chỉ có ở qt-ai (không port từ web): xem `StorySpeech`. Chưa chọn thì không ghi ra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech: Option<StorySpeech>,
 }
 
 impl StoryGenre {
     /// Key tra `prompts.json` — cùng định dạng `genreKey` của web.
     pub fn key(&self) -> String {
         format!("{}/{}", self.setting.as_str(), self.names.as_str())
+    }
+
+    /// Truyện hỗn hợp tự xưng theo cảnh: mặc định, trừ khi chọn `ta` mọi cảnh.
+    pub fn scene_speech(&self) -> bool {
+        self.setting == GenreSetting::Mixed && self.speech != Some(StorySpeech::Ta)
     }
 
     /// Ngôi kể thực áp (`effectiveStoryPov` của web): `first-toi` chỉ có ở truyện hiện đại, bối cảnh khác người kể
@@ -173,6 +220,11 @@ impl StoryGenre {
                 Some("third") => Some(StoryPov::Third),
                 Some("first-ta") => Some(StoryPov::FirstTa),
                 Some("first-toi") => Some(StoryPov::FirstToi),
+                _ => None,
+            },
+            speech: match get("speech") {
+                Some("ta") => Some(StorySpeech::Ta),
+                Some("scene") => Some(StorySpeech::Scene),
                 _ => None,
             },
         }

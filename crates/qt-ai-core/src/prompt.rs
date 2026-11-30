@@ -75,6 +75,40 @@ pub fn apply_pov(base: &str, genre: &StoryGenre) -> String {
     rows.iter().fold(base.to_string(), |text, (from, to)| text.replace(from.as_str(), to))
 }
 
+/// Truyện hỗn hợp tự xưng theo cảnh (`StoryGenre::scene_speech`, mặc định của hỗn hợp ở qt-ai): thay đúng các câu
+/// "tự xưng `ta` mọi cảnh" của base hỗn hợp (port qt-web, fix a16b87e cho đô thị tu tiên) bằng luật theo cảnh — cảnh
+/// hiện đại tự xưng theo quan hệ như base hiện đại. Base người dùng sửa mất câu nào thì câu đó giữ nguyên.
+pub const SCENE_SPEECH: &[(&str, &str)] = &[
+    (
+        "Riêng tự xưng thì cảnh nào cũng vậy: nhân vật tự xưng `ta` trong thoại; có quan hệ thân thì xưng theo quan hệ (vợ chồng, người yêu `anh`–`em`; `cha`/`mẹ`–`con`; `cháu` với bậc ông bà, cô chú); bề dưới nói với bề trên tự xưng theo thân phận (`vãn bối`, `thuộc hạ`, `đệ tử`, ở công sở hiện đại `em`) như mục `Vai vế trong thoại`. KHÔNG dùng `tôi`, `mình` để tự xưng trong thoại.",
+        "Tự xưng cũng theo cảnh: cảnh cổ đại tự xưng `ta` trong thoại, bề dưới nói với bề trên tự xưng theo thân phận (`vãn bối`, `thuộc hạ`, `đệ tử`) như mục `Vai vế trong thoại`, KHÔNG `tôi`, `mình`; cảnh hiện đại (phó bản, thành phố, trường học, công ty, bệnh viện, tàu xe…) tự xưng theo quan hệ và tuổi như người Việt nói ngày nay (`tôi`–`anh`/`chị`/`cậu`/`cô`, `em`–`anh`/`chị`, `tớ`–`cậu`, `tao`–`mày`, `cháu`–`bác`, ở công sở `em` với cấp trên), KHÔNG tự xưng `ta` trong thoại cảnh hiện đại trừ khi nhân vật cố ý nói giọng cổ. Có quan hệ thân thì xưng theo quan hệ ở mọi cảnh (vợ chồng, người yêu `anh`–`em`; `cha`/`mẹ`–`con`; `cháu` với bậc ông bà, cô chú).",
+    ),
+    (
+        "| 我          | **ta** (lời kể ngôi một và trong thoại, cảnh hiện đại cũng vậy); theo quan hệ khi có (anh, em, cha, mẹ, con, cháu) | tôi, mình |",
+        "| 我          | **ta** (lời kể ngôi một); trong thoại theo quan hệ (tôi, anh, em, tớ, tao) | tôi, mình trong lời kể; ta trong thoại |",
+    ),
+    (
+        "| 我们        | **chúng ta** / **bọn ta** | chúng tôi, bọn tôi |",
+        "| 我们        | **chúng tôi** / **chúng ta** / **bọn tôi** | bọn ta |",
+    ),
+    (
+        "Câu `心想：我…` / `暗道：我…` nằm ngoài ngoặc kép tự xưng `ta` ở mọi cảnh.",
+        "Câu `心想：我…` / `暗道：我…` nằm ngoài ngoặc kép tự xưng `ta` ở cảnh cổ đại, `mình` ở cảnh hiện đại.",
+    ),
+    (
+        "tự xưng ta hoặc theo quan hệ, gọi cậu/anh/cô trong thoại), không lẫn `ngươi`/`nàng` vào cảnh hiện đại; không còn `tôi`/`mình` tự xưng trong thoại ở bất kỳ cảnh nào;",
+        "tự xưng theo quan hệ (tôi, em, tớ…), gọi cậu/anh/cô trong thoại), không lẫn `ngươi`/`nàng` vào cảnh hiện đại; không để `ta` tự xưng trong thoại cảnh hiện đại, không để `tôi`/`mình` tự xưng trong thoại cảnh cổ đại;",
+    ),
+];
+
+/// Áp `SCENE_SPEECH` khi truyện hỗn hợp chọn tự xưng theo cảnh; truyện khác giữ nguyên.
+pub fn apply_scene_speech(prompt: &str, genre: &StoryGenre) -> String {
+    if !genre.scene_speech() {
+        return prompt.to_string();
+    }
+    SCENE_SPEECH.iter().fold(prompt.to_string(), |text, (from, to)| text.replace(from, to))
+}
+
 /// `JSON.stringify(value, null, 2)` — cần feature `preserve_order` của serde_json để giữ thứ tự key.
 pub fn json_pretty<T: Serialize>(value: &T) -> String {
     serde_json::to_string_pretty(value).expect("giá trị luôn serialize được")
@@ -251,7 +285,7 @@ pub fn build_chapter_prompt(
             notes.join("; ")
         )
     };
-    let setting = story.genre.setting;
+    let setting = &story.genre;
     // Hỗn hợp: cặp còn tự xưng `tôi` xét trước — khối thân mật/quan hệ mới có nhánh "giữ cặp cũ" sẽ giữ luôn `tôi`.
     let legacy = crate::cast::legacy_self_pairs(&pairs, cast, setting, &[]);
     let mut reviews: Vec<crate::cast::PairReview> = crate::cast::pairs_to_review(&pairs, cast, source_text)
@@ -266,6 +300,7 @@ pub fn build_chapter_prompt(
     let idioms = crate::idioms::idioms_for_source(&crate::base::BaseStore::from_env().idioms(), source_text, &glossary_keys);
     let idiom_section = crate::idioms::prompt_section(&idioms);
     let mut glossary = filter_glossary_for_source(&merged, source_text);
+    let ambiguous = take_common_word_entries(&mut glossary);
     glossary.retain(|_, entries| !entries.is_empty());
     let glossary_section = if glossary.is_empty() {
         String::new()
@@ -275,10 +310,12 @@ pub fn build_chapter_prompt(
             json_pretty(&glossary)
         )
     };
+    let glossary_section = glossary_section + &common_word_section(&ambiguous);
 
     let mut bare = story.clone();
     bare.glossary.clear();
     let fixed = build_system_prompt(&TranslationGlossary::new(), Some(&bare), Some(source_text));
+    let fixed = apply_scene_speech(&fixed, &story.genre);
     let fixed = fixed.strip_suffix(prompt_suffix()).unwrap_or(&fixed);
     format!(
         "{fixed}{}{glossary_section}{idiom_section}{}{alias_section}{}",
@@ -286,6 +323,48 @@ pub fn build_chapter_prompt(
         crate::cast::chapter_addressing_section(&present, &pairs, &since, &reviews, setting, chapter_id),
         prompt_suffix()
     )
+}
+
+/// Rút khỏi glossary chương các mục có khoá là từ thường của tiếng Trung (阳光, 努力, 十八 — danh sách IDF của
+/// `term_hints`). Không chặn lúc học vì tên thật vẫn trùng từ thường (曹操, 长安, nhân vật 十八); chỉ không ép
+/// "BẮT BUỘC": khối riêng dặn model chỉ dùng target khi raw dùng khoá làm tên riêng / từ khoá. Bỏ qua
+/// `signature_phrases` (câu cửa miệng). Trả (khoá, target) theo thứ tự nhóm.
+fn take_common_word_entries(glossary: &mut TranslationGlossary) -> Vec<(String, String)> {
+    let mut taken = Vec::new();
+    for (group, entries) in glossary.iter_mut() {
+        if group == "signature_phrases" {
+            continue;
+        }
+        let keys: Vec<String> = entries.keys().filter(|key| crate::term_hints::is_common_word(key.trim())).cloned().collect();
+        for key in keys {
+            if let Some(target) = entries.shift_remove(&key) {
+                taken.push((key, target));
+            }
+        }
+    }
+    taken
+}
+
+fn common_word_section(entries: &[(String, String)]) -> String {
+    if entries.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = entries.iter().map(|(key, target)| format!("- {key} → {target}")).collect();
+    format!(
+        "\n# Mục từ điển trùng từ thường\n\nCác khoá dưới đây vừa là tên riêng / từ khoá của truyện vừa là từ thường trong tiếng Trung. Xét từng câu: raw dùng khoá làm tên riêng hoặc từ khoá (gọi tên nhân vật, con vật, tên chiêu, tên kỹ năng, chữ nằm trong 【】) thì dịch đúng target; raw dùng nghĩa thường (như 阳光 là ánh nắng, 努力 là cố gắng, 十八 là số mười tám) thì dịch theo câu, viết thường, KHÔNG dùng target.\n\n{}\n",
+        lines.join("\n")
+    )
+}
+
+/// Prompt chương kèm ghi chú riêng của chương (gợi ý loạt tiêu đề…), đặt ngay trước lời dặn dịch cuối.
+pub fn with_chapter_note(system: String, note: &str) -> String {
+    if note.is_empty() {
+        return system;
+    }
+    match system.strip_suffix(prompt_suffix()) {
+        Some(head) => format!("{head}{note}{}", prompt_suffix()),
+        None => format!("{system}{note}"),
+    }
 }
 
 /// Nhân vật có mặt chưa có cặp xưng hô với ai trong chương — cho lời dặn khai glossary (agy và API).
@@ -321,6 +400,17 @@ pub fn unpaired_line(unpaired: &[(String, String)]) -> String {
 mod tests {
     use super::*;
     use crate::story::{GenreNames, GenreSetting};
+
+    #[test]
+    fn scene_speech_moi_cau_goc_co_dung_mot_lan_trong_base_hon_hop() {
+        for names in [GenreNames::Han, GenreNames::Foreign, GenreNames::Mixed] {
+            let genre = StoryGenre { setting: GenreSetting::Mixed, names, ..StoryGenre::default() };
+            let base = base_prompt(&genre);
+            for (from, _) in SCENE_SPEECH {
+                assert_eq!(base.matches(from).count(), 1, "{}: {from}", genre.key());
+            }
+        }
+    }
 
     #[test]
     fn insert_tone_truoc_dai_tu_hoac_cuoi_base_khong_chen_hai_lan() {

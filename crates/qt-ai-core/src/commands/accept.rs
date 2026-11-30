@@ -55,7 +55,7 @@ pub fn sync_han_warnings(root: &Path, id: &str, text: &str) -> Result<bool> {
 
 /// Mục mới nghi trùng mục cũ → thêm câu hỏi vào `glossary-pending.json` (mục vẫn vào glossary như trước).
 fn queue_similar(paths: &StoryPaths, glossary: &crate::story::Glossary, pairs: &[ExtractedPair], id: &str) -> Result<Vec<String>> {
-    use crate::glossary_pending::{load_pending, save_pending, similar_existing, PendingEntry};
+    use crate::glossary_pending::{save_pending, similar_existing, PendingEntry};
     let suspects: Vec<PendingEntry> = pairs
         .iter()
         .filter_map(|pair| {
@@ -108,7 +108,7 @@ fn queue_similar(paths: &StoryPaths, glossary: &crate::story::Glossary, pairs: &
         .map(|dir| dir.flatten().filter_map(|file| std::fs::read_to_string(file.path()).ok()).collect::<Vec<_>>().join("
 "))
         .unwrap_or_default();
-    let mut pending = load_pending(paths);
+    let mut pending = crate::glossary_pending::load_live_pending(paths);
     let mut notes = Vec::new();
     for mut entry in suspects {
         if pending.iter().any(|old| old.source == entry.source) {
@@ -249,10 +249,10 @@ pub fn run_accept_with(root: &Path, id: &str, force: bool, lexicon: &crate::vn_l
         let mut cast = load_cast(&paths);
         let before = cast.clone();
         cast_notes.extend(learn_genders(&entries, &raw, &names, &mut cast, id));
-        let pairs = crate::cast::drop_unbacked_titles(filter_new_pairs(pairs, &names, &cast, chapter_genre.setting), &raw);
+        let pairs = crate::cast::drop_unbacked_titles(filter_new_pairs(pairs, &names, &cast, &chapter_genre), &raw);
         let no_pairs = crate::story::StringMap::new();
         let addressing = story.glossary.get("addressing").unwrap_or(&no_pairs);
-        cast_notes.extend(apply_address_changes(&entries, &raw, addressing, &mut cast, id, chapter_genre.setting));
+        cast_notes.extend(apply_address_changes(&entries, &raw, addressing, &mut cast, id, &chapter_genre));
         cast_notes.extend(crate::cast::pinned_relation_notes(&crate::cast::chapter_addressing(addressing, &raw), &cast, &raw));
         if cast != before {
             save_cast(&paths, &cast)?;

@@ -16,6 +16,8 @@ export const storyFormSchema = z.object({
   genreTone: z.enum(GENRE_TONES),
   /** "unset" = chưa chọn ngôi kể (Select không nhận giá trị rỗng). */
   genrePov: z.enum(["unset", ...STORY_POVS]),
+  /** Tự xưng của truyện hỗn hợp: "unset" = theo cảnh (mặc định, không ghi field), "ta" = `ta` mọi cảnh. */
+  genreSpeech: z.enum(["unset", "ta"]),
   customPrompt: z.string(),
   voice: z.string(),
   toneRules: z.string(),
@@ -102,6 +104,7 @@ export function toFormValues(config: StoryConfig): StoryFormValues {
     genreNames: config.genre.names,
     genreTone: config.genre.tone,
     genrePov: config.genre.pov ?? "unset",
+    genreSpeech: config.genre.speech === "ta" ? "ta" : "unset",
     customPrompt: config.customPrompt,
     voice: config.style.voice,
     toneRules: lines(config.style.toneRules),
@@ -148,6 +151,7 @@ export function fromFormValues(values: StoryFormValues, base: StoryConfig): Stor
       names: values.genreNames,
       tone: values.genreTone,
       ...(values.genrePov === "unset" ? {} : { pov: values.genrePov }),
+      ...(values.genreSpeech === "ta" ? { speech: "ta" as const } : {}),
     },
     glossary: pairsToGlossary(values.glossary),
     style: {

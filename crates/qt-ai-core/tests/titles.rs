@@ -167,3 +167,66 @@ fn tieu_de_so_kem_nga_va_loi_xin_phieu() {
     assert_eq!(tidy_chapter_title("Chương 27: Trận đầu (Thứ Hai cầu phiếu)"), "Chương 27: Trận đầu");
     assert_eq!(tidy_chapter_title("Chương 5: Gặp lại (5200 chữ)"), "Chương 5: Gặp lại");
 }
+
+// ---- Số khoanh tròn và loạt tiêu đề có số giữa tên (vo-han-ta-van-con-song-duoc) ----
+
+#[test]
+fn so_khoanh_tron_trong_tieu_de_doi_ra_so_thuong() {
+    // Raw `番外——毕尚特殊cg①①` (tác giả ghép hai số ① thành 11): model chép nguyên ký tự.
+    assert_eq!(
+        tidy_chapter_title("Chương 497: Ngoại truyện — CG đặc biệt của Tất Thượng ①①"),
+        "Chương 497: Ngoại truyện — CG đặc biệt của Tất Thượng 11"
+    );
+    assert_eq!(tidy_chapter_title("Chương 496: Ngoại truyện ⑩"), "Chương 496: Ngoại truyện 10");
+    assert_eq!(tidy_chapter_title("Chương 487: Ngoại truyện — CG ①"), "Chương 487: Ngoại truyện — CG 1");
+    // Số khoanh dính chữ phía trước thì cách ra một dấu cách.
+    assert_eq!(tidy_chapter_title("Chương 12: Phần②"), "Chương 12: Phần 2");
+}
+
+#[test]
+fn goi_y_loat_tieu_de_khac_moi_phan_so() {
+    use qt_ai_core::titles::{series_hint, TitleBook};
+    let mut book = TitleBook::default();
+    book.titles.insert("沧澜爽一把".into(), "Quậy một phen sướng tay ở Thương Lan".into());
+    book.titles.insert("沧澜爽五把".into(), "Quậy năm phen sướng tay ở Thương Lan".into());
+    book.titles.insert("夜雨".into(), "Mưa đêm".into());
+
+    // Lấy tiêu đề gần nhất cùng khuôn.
+    let hint = series_hint(&book, "481 沧澜爽六把").expect("cùng loạt");
+    assert!(hint.contains("沧澜爽五把") && hint.contains("Quậy năm phen sướng tay ở Thương Lan"), "{hint}");
+    assert!(!hint.contains("沧澜爽一把"), "{hint}");
+
+    // Số khoanh tròn, số Ả Rập cũng là phần số.
+    book.titles.insert("番外——毕尚特殊cg⑩".into(), "Ngoại truyện — CG đặc biệt của Tất Thượng 10".into());
+    assert!(series_hint(&book, "497 番外——毕尚特殊cg①①").is_some_and(|hint| hint.contains("cg⑩")));
+    assert!(series_hint(&book, "第3章 三月计划").is_none());
+
+    // Không cùng khuôn, tên đã có trong sổ (đã có cách ép riêng), hay không có số → không gợi ý.
+    assert!(series_hint(&book, "482 夜雨").is_none());
+    assert!(series_hint(&book, "480 沧澜爽五把").is_none());
+    assert!(series_hint(&book, "483 夜风").is_none());
+    // Khuôn còn quá ít chữ ngoài phần số thì không tính là loạt.
+    book.titles.insert("第一".into(), "Thứ nhất".into());
+    assert!(series_hint(&book, "484 第二").is_none());
+}
+
+#[test]
+fn prompt_chuong_ke_co_goi_y_loat_tieu_de() {
+    common::isolate_base();
+    let dir = tempfile::Builder::new().prefix("qt-ai-titles-series-").tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("raw")).unwrap();
+    for (id, title) in [("0001", "476 沧澜爽一把"), ("0002", "477 沧澜爽两把")] {
+        fs::write(root.join("raw").join(format!("{id}.txt")), format!("{title}\n\n她抬起头。\n")).unwrap();
+    }
+    run_init(root, "qt-ai").unwrap();
+    translate(root, "0001", "Chương 476: Quậy một phen sướng tay ở Thương Lan");
+
+    let next = run_next(root).unwrap();
+    assert_eq!(next.chapter_id, "0002");
+    let prompt = fs::read_to_string(&next.prompt_path).unwrap();
+    let hint = prompt.find("\n# Tiêu đề chương\n").expect("có gợi ý loạt tiêu đề");
+    assert!(prompt[hint..].contains("Quậy một phen sướng tay ở Thương Lan"));
+    // Nằm trong phần system, trước lời dặn dịch cuối và trước raw.
+    assert!(hint < prompt.find(qt_ai_core::prompt::prompt_suffix()).unwrap());
+}

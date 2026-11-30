@@ -4,7 +4,7 @@
 use crate::error::{blocking, CmdResult, CommandError};
 use crate::AppState;
 use qt_ai_core::backfill::{backfill_glossary, scan_glossary_usage};
-use qt_ai_core::glossary_pending::{load_pending, resolve_pending, BackfillHint, PendingChoice, PendingEntry};
+use qt_ai_core::glossary_pending::{load_live_pending, resolve_pending, BackfillHint, PendingChoice, PendingEntry};
 use qt_ai_core::story_fs::story_paths;
 use serde::Serialize;
 use std::path::Path;
@@ -90,10 +90,11 @@ pub async fn glossary_backfill<R: Runtime>(
     .await
 }
 
-/// Hàng chờ "nghi trùng" của glossary tự học (glossary-pending.json) cho khối Chờ xác nhận ở tab Glossary.
+/// Hàng chờ "nghi trùng" của glossary tự học (glossary-pending.json) cho khối Chờ xác nhận ở tab Glossary — bỏ câu
+/// hỏi mà mục mới không còn trong glossary (reset, AI điền lại, xoá tay).
 #[tauri::command]
 pub fn glossary_pending_list(root: String) -> CmdResult<Vec<PendingEntry>> {
-    Ok(load_pending(&story_paths(Path::new(&root))))
+    Ok(load_live_pending(&story_paths(Path::new(&root))))
 }
 
 /// Trả lời một câu hỏi nghi trùng: dùng tên cũ / tên mới (sửa story.json, trả gợi ý Rà chương cũ) hay bỏ qua.

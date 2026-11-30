@@ -13,6 +13,8 @@ export const GENRE_NAMES = ["han", "foreign", "mixed"] as const;
 export const GENRE_TONES = ["neutral", "romance", "witty", "punchy", "lyrical", "erotic", "youth"] as const;
 /** Ngôi kể: ngôi ba, ngôi một xưng `ta`, ngôi một xưng `tôi` (chỉ truyện hiện đại). Chưa chọn = prompt như trước. */
 export const STORY_POVS = ["third", "first-ta", "first-toi"] as const;
+/** Tự xưng của truyện hỗn hợp (Rust `StorySpeech`): theo cảnh (mặc định khi chưa chọn) hay `ta` mọi cảnh (đô thị tu tiên). */
+export const STORY_SPEECHES = ["ta", "scene"] as const;
 /** Hai trục thể loại (port `StoryGenre` của qt-web): bối cảnh quyết xưng hô/rule, tên riêng quyết cách phiên. */
 /** `tone` default neutral: story.json cũ chưa có field, prompt không đổi. */
 export const storyGenreSchema = z.object({
@@ -20,6 +22,7 @@ export const storyGenreSchema = z.object({
   names: z.enum(GENRE_NAMES),
   tone: z.enum(GENRE_TONES).default("neutral"),
   pov: z.enum(STORY_POVS).optional(),
+  speech: z.enum(STORY_SPEECHES).optional(),
 });
 
 /** 8 nhóm glossary (truyện lẫn kho chung của app). */

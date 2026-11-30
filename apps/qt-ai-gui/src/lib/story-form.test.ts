@@ -40,6 +40,21 @@ describe("story-form genre", () => {
     expect(() => storyConfigSchema.parse({ ...base, genre: { ...base.genre, pov: "ngôi hai" } })).toThrow();
   });
 
+  it("tự xưng truyện hỗn hợp: mặc định theo cảnh (không ghi field), chọn ta mọi cảnh thì ghi genre.speech = ta", () => {
+    const values = toFormValues(base);
+    expect(values.genreSpeech).toBe("unset");
+    expect(fromFormValues(values, base).genre).not.toHaveProperty("speech");
+    expect(fromFormValues({ ...values, genreSpeech: "ta" }, base).genre.speech).toBe("ta");
+    // story.json đã có speech: schema giữ field (zod bỏ key lạ) để lưu lại không mất.
+    const ta = storyConfigSchema.parse({ ...base, genre: { ...base.genre, setting: "mixed", speech: "ta" } });
+    expect(ta.genre.speech).toBe("ta");
+    expect(toFormValues(ta).genreSpeech).toBe("ta");
+    // `scene` ghi tay = mặc định.
+    const scene = storyConfigSchema.parse({ ...base, genre: { ...base.genre, setting: "mixed", speech: "scene" } });
+    expect(toFormValues(scene).genreSpeech).toBe("unset");
+    expect(() => storyConfigSchema.parse({ ...base, genre: { ...base.genre, speech: "lạ" } })).toThrow();
+  });
+
   it("diff liệt kê genre khi đổi", () => {
     const after = { ...base, genre: { setting: "ancient" as const, names: "han" as const, tone: "neutral" as const } };
     expect(diffStoryConfig(base, after).map((d) => d.field)).toEqual(["genre"]);

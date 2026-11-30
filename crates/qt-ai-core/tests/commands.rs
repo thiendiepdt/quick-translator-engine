@@ -1182,6 +1182,9 @@ fn reset_dua_truyen_ve_nhu_moi_tao_giu_ten_link_raw_out_export() {
     fs::create_dir_all(root.join("export")).unwrap();
     fs::write(root.join("export").join("truyen.txt"), "bản gộp").unwrap();
     fs::write(&paths.cast_json, r#"{"version":1,"characters":{"赵静文":{"gender":"female"}},"addressing":{}}"#).unwrap();
+    // Câu hỏi "nghi trùng" của lần dịch cũ (glossary tự học).
+    let pending = root.join("glossary-pending.json");
+    fs::write(&pending, r#"[{"source":"通关","target":"vượt ải","category":"common","chapter":"0001","similarSource":"","similarTarget":"","similarCategory":"","kind":"oldUsage","sourceCount":3,"similarCount":2}]"#).unwrap();
     let translated = fs::read_to_string(paths.out_dir.join("0001.txt")).unwrap();
 
     let outcome = run_reset(root, "qt-ai").unwrap();
@@ -1209,6 +1212,9 @@ fn reset_dua_truyen_ve_nhu_moi_tao_giu_ten_link_raw_out_export() {
     assert!(fs::read_to_string(root.join("story.json.bak")).unwrap().contains("Đoạn Duyên Khánh"));
     assert!(fs::read_to_string(root.join("state.json.bak")).unwrap().contains("\"done\""));
     assert!(fs::read_to_string(root.join("cast.json.bak")).unwrap().contains("赵静文"));
+    // Hàng chờ nghi trùng thuộc glossary cũ: cất sang .bak, tab Glossary không còn hỏi.
+    assert!(!pending.exists());
+    assert!(fs::read_to_string(root.join("glossary-pending.json.bak")).unwrap().contains("通关"));
     // Truyện dịch lại được ngay.
     assert_eq!(run_next(root).unwrap().chapter_id, "0001");
 }

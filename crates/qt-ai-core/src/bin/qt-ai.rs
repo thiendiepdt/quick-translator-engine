@@ -26,6 +26,7 @@ Lệnh:
                                      Gộp các chương done thành một file txt
   sync-progress <root>               Đánh dấu đã dịch các chương có bản dịch trong out/ (state.json lệch sau sync Drive)
   vn-check <root>                    Quét nội dung nhạy cảm về Việt Nam
+  lint <root>                        Soát cả truyện trước khi xuất bản (tên lệch, loạt tiêu đề, glossary trùng từ thường…)
   status <root>                      Bảng tiến độ
   mcp <root>                         Server MCP (stdio) cho agy: tool qt_next/qt_check/qt_accept/… thay lệnh terminal";
 
@@ -147,6 +148,10 @@ fn run(argv: &[String]) -> Result<i32, CoreError> {
             for hit in qt_ai_core::vn_check::load_file(&paths).hits.iter().filter(|h| h.status != qt_ai_core::vn_check::Status::Ok) {
                 println!("  {} [{:?}] {} ×{}", hit.id, hit.side, hit.matched, hit.count);
             }
+            Ok(0)
+        }
+        "lint" => {
+            print!("{}", qt_ai_core::commands::lint::run_lint(root)?.to_markdown());
             Ok(0)
         }
         "status" => Ok(emit(agent_reply::status(root)?)),
