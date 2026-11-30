@@ -23,6 +23,22 @@ const PAGE = 50;
 const SELECT_CLASS = "h-8 rounded-md border border-input bg-background px-2 text-sm";
 /** Dưới ngưỡng này truyện còn mới, cặp chưa kịp đổi — không nhắc "chưa có mốc đổi xưng hô". */
 const FROZEN_HINT_MIN_CHAPTERS = 30;
+const VI_COLLATOR = new Intl.Collator("vi");
+
+/**
+ * Tên Việt của cặp `甲→乙` tra từ glossary names: `Mặc Họa → Liễu Như Họa`. Vế không phải tên (danh xưng như 皇后,
+ * 师尊 — ~1% vế trong thư viện) giữ chữ Hán; không vế nào tra được hoặc khoá không đúng dạng cặp thì trả rỗng.
+ */
+function pairVietnamese(key: string, names: Record<string, string>): string {
+  const sides = key.split("→");
+  if (sides.length !== 2 || sides.every((side) => !names[side])) return "";
+  return sides.map((side) => names[side] || side).join(" → ");
+}
+
+function PairName({ pairKey, names }: { pairKey: string; names: Record<string, string> }) {
+  const vietnamese = pairVietnamese(pairKey, names);
+  return vietnamese ? <span className="text-sm font-medium">{vietnamese}</span> : null;
+}
 
 /**
  * Bảng nhân vật (`cast.json`): giới tính từng tên trong glossary và các mốc đổi xưng hô theo chương.
@@ -58,6 +74,18 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
   const pairKeys = useMemo(
     () => [...new Set([...Object.keys(addressing), ...Object.keys(draft?.addressing ?? {})])],
     [addressing, draft],
+  );
+  // Ô chọn cặp: tên Việt đứng trước để gõ chữ cái đầu nhảy đúng nhóm, xếp theo tên Việt để các cặp của một người
+  // nằm liền nhau (thứ tự học được thì rải rác — truyện dài có hàng trăm, hàng nghìn cặp).
+  const pairOptions = useMemo(
+    () =>
+      pairKeys
+        .map((key) => {
+          const vietnamese = pairVietnamese(key, names);
+          return { key, label: vietnamese ? `${vietnamese} · ${key}` : key };
+        })
+        .sort((a, b) => VI_COLLATOR.compare(a.label, b.label)),
+    [pairKeys, names],
   );
   if (!draft) return <p className="text-sm text-muted-foreground">{status || "Đang tải bảng nhân vật…"}</p>;
 
@@ -280,7 +308,8 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
         )}
       </fieldset>
 
-      <fieldset className="rounded-lg border bg-card p-4">
+      {/* min-w-0: fieldset mặc định min-width: min-content — id chương dài (tên file raw) làm cả khung tràn ngang. */}
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="contents text-sm font-semibold">Xưng hô đổi theo chương</legend>
         <p className="mt-1 mb-3 text-xs text-muted-foreground">
           Cặp gốc nằm ở Glossary → Xưng hô theo cặp. Khi quan hệ đổi bền (thành người yêu, cưới…), model khai cặp mới và
@@ -306,6 +335,7 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
           {timelines.map(([key, timeline]) => (
             <li key={key} className="rounded-md border bg-muted/25 p-2">
               <div className="flex items-center gap-2">
+                <PairName pairKey={key} names={names} />
                 <span className="font-mono text-sm">{key}</span>
                 <span className="text-xs text-muted-foreground">gốc: {addressing[key] ?? "—"}</span>
                 <div className="flex-1" />
@@ -322,9 +352,11 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
               </div>
               {timeline.changes.map((change) => (
                 <div key={change.from} className="mt-1 flex items-center gap-2 text-sm">
-                  <span className="text-xs text-muted-foreground">từ chương {change.from}</span>
-                  <span className="font-medium">{change.target}</span>
-                  <span className="truncate text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate text-xs text-muted-foreground" title={`từ chương ${change.from}`}>
+                    từ chương {change.from}
+                  </span>
+                  <span className="shrink-0 font-medium">{change.target}</span>
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">
                     {change.note ? `${change.note} · ` : ""}
                     {change.source === "user" ? "nhập tay" : "model khai"}
                   </span>
@@ -333,6 +365,7 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
                     type="button"
                     size="icon-sm"
                     variant="ghost"
+                    className="shrink-0"
                     aria-label={`Hoàn tác mốc ${change.from}`}
                     onClick={() => updateTimeline(key, (t) => ({ ...t, changes: t.changes.filter((c) => c.from !== change.from) }))}
                   >
@@ -343,21 +376,34 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
             </li>
           ))}
         </ul>
-        <div className="mt-3 grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs">
+        {/* minmax(0, …): <select> gốc rộng bằng option dài nhất; 1fr trần không cho cột hẹp hơn nội dung nên cột
+            "Từ chương" phình theo tên file raw, bóp ô "Xưng hô mới". Ô chọn đóng thì cắt chữ, danh sách thả vẫn đủ. */}
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)_auto] items-end gap-2">
+          <label className="flex min-w-0 flex-col gap-1 text-xs">
             Cặp xưng hô
-            <select aria-label="Cặp xưng hô" className={SELECT_CLASS} value={pairKey} onChange={(e) => setPairKey(e.target.value)}>
+            <select
+              aria-label="Cặp xưng hô"
+              className={`${SELECT_CLASS} w-full min-w-0`}
+              value={pairKey}
+              onChange={(e) => setPairKey(e.target.value)}
+            >
               <option value="">Chọn cặp…</option>
-              {pairKeys.map((key) => (
+              {pairOptions.map(({ key, label }) => (
                 <option key={key} value={key}>
-                  {key}
+                  {label}
                 </option>
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex min-w-0 flex-col gap-1 text-xs">
             Từ chương
-            <select aria-label="Từ chương" className={SELECT_CLASS} value={fromChapter} onChange={(e) => setFromChapter(e.target.value)}>
+            <select
+              aria-label="Từ chương"
+              className={`${SELECT_CLASS} w-full min-w-0`}
+              title={fromChapter || undefined}
+              value={fromChapter}
+              onChange={(e) => setFromChapter(e.target.value)}
+            >
               <option value="">Chọn chương…</option>
               {chapterIds.map((id) => (
                 <option key={id} value={id}>
@@ -366,7 +412,7 @@ export function CastPanel({ root, names, addressing, chapterIds, running, onStor
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex min-w-0 flex-col gap-1 text-xs">
             Xưng hô mới
             <Input aria-label="Xưng hô mới" className="h-8" placeholder="em–anh" value={newTarget} onChange={(e) => setNewTarget(e.target.value)} />
           </label>

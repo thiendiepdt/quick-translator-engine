@@ -114,6 +114,40 @@ describe("CastPanel", () => {
     });
   });
 
+  it("ô chọn cặp ghi tên Việt trước chữ Hán, xếp theo tên Việt; tiêu đề mốc có tên Việt", async () => {
+    const many = { "莫衡→贺静昭": "tôi–cô", "皇后→师尊": "bổn cung–sư tôn", "宋时安→贺静昭": "tôi–thầy Hạ", "贺静昭→莫衡": "cô–anh" };
+    render(<CastPanel root={"D:\\t"} names={names} addressing={many} chapterIds={["0001"]} running={false} onStoryChanged={vi.fn()} />);
+    const select = await screen.findByLabelText("Cặp xưng hô");
+    const labels = within(select)
+      .getAllByRole("option")
+      .slice(1)
+      .map((option) => option.textContent);
+    expect(labels.slice(0, 2)).toEqual(["Hạ Tĩnh Chiêu → Mạc Hành · 贺静昭→莫衡", "Mạc Hành → Hạ Tĩnh Chiêu · 莫衡→贺静昭"]);
+    // Vế không có trong names giữ chữ Hán; cặp không vế nào tra được thì chỉ còn khoá.
+    expect(labels.slice(2).sort()).toEqual(["宋时安 → Hạ Tĩnh Chiêu · 宋时安→贺静昭", "皇后→师尊"].sort());
+    const item = within(screen.getByRole("list", { name: "Mốc đổi xưng hô" })).getByText("莫衡→贺静昭").closest("li")!;
+    expect(within(item).getByText("Mạc Hành → Hạ Tĩnh Chiêu")).toBeInTheDocument();
+  });
+
+  it("id chương dài (tên file raw) không làm khung mốc tràn ngang: cột co được, dòng mốc cắt chữ kèm tooltip", async () => {
+    const longId = "0497 - 第496章 混战（为盟主过客流往加更~） - Chương 496_ hỗn chiến (làm chứng chủ quá lưu lượng khách)";
+    vi.mocked(castLoad).mockResolvedValue(
+      castSchema.parse({ characters: {}, addressing: { "莫衡→贺静昭": { pinned: false, changes: [{ from: longId, target: "ta–ngươi" }] } } }),
+    );
+    const user = userEvent.setup();
+    render(<CastPanel root={"D:\\t"} names={names} addressing={addressing} chapterIds={["0001", longId]} running={false} onStoryChanged={vi.fn()} />);
+    const list = await screen.findByRole("list", { name: "Mốc đổi xưng hô" });
+    // jsdom không tính layout — khoá các class giữ khung trong bề ngang.
+    expect(list.closest("fieldset")).toHaveClass("min-w-0");
+    const fromLabel = within(list).getByTitle(`từ chương ${longId}`);
+    expect(fromLabel).toHaveClass("min-w-0", "truncate");
+    const chapterSelect = screen.getByLabelText("Từ chương");
+    expect(chapterSelect).toHaveClass("w-full", "min-w-0");
+    expect(chapterSelect.closest("div")).toHaveClass("grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)_auto]");
+    await user.selectOptions(chapterSelect, longId);
+    expect(chapterSelect).toHaveAttribute("title", longId);
+  });
+
   it("quét giới tính nạp bảng mới và báo số điền được; dọn cặp trái giới báo story đổi", async () => {
     const user = userEvent.setup();
     const scanned = castSchema.parse({ ...cast, characters: { ...cast.characters, 叶清禾: { gender: "female" } } });

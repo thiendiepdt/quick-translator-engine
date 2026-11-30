@@ -2,6 +2,8 @@
 
 ## Chưa phát hành
 - Cải thiện prompt dịch: 鲛人 luôn dịch là "giao nhân" (không còn "người giao"), 人鱼 là "nhân ngư" / "người cá", 美人鱼 là "mỹ nhân ngư" hoặc "nàng tiên cá"; thuật ngữ, sinh vật mới gặp lần đầu được chốt một cách dịch và dùng thống nhất cả chương.
+- Sửa lỗi giao diện ở khối **Xưng hô đổi theo chương** (Hồ sơ truyện → Nhân vật) với truyện có tên chương dài: cả khối không còn tràn ngang, ô **Xưng hô mới** và nút **Thêm mốc** không bị đẩy ra ngoài hay bóp còn một ký tự. Tên chương dài trong mỗi mốc và trong ô chọn **Từ chương** được cắt gọn; rê chuột để xem đủ, danh sách thả xuống vẫn hiện đủ tên.
+- Ô chọn **Cặp xưng hô** ở khối đó ghi tên Việt trước chữ Hán (`Mặc Họa → Liễu Như Họa · 墨画→柳如画`) và xếp theo tên Việt, nên các cặp của cùng một người nằm liền nhau; mở ô rồi gõ chữ cái đầu là nhảy tới nhóm đó. Vế không phải tên riêng (皇后, 师尊…) vẫn giữ chữ Hán. Tiêu đề mỗi mốc đổi xưng hô cũng có tên Việt.
 
 ## 1.0.35 — 2026-11-21
 - Truyện đặt ngôi kể **Ngôi một — người kể xưng tôi** luôn có một dòng cảnh báo ở màn dịch, ngay dưới nút Bắt đầu dịch, để chắc là không chọn nhầm. Dòng này kèm kết quả đọc thử raw: raw kể ngôi một thì ghi tỉ lệ đoạn có 我 ở lời kể; raw có vẻ kể ngôi ba thì báo đỏ "rất có thể chọn nhầm". Nút **Đổi ở Hồ sơ truyện…** mở trang Hồ sơ truyện để đổi.
