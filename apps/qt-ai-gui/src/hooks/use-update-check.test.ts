@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { runUpdateCheck, updatePrompt, type UpdateCheckDeps, type UpdateHandle } from "./use-update-check";
+import { compareVersions, forcedUpdate, runUpdateCheck, updatePrompt, type UpdateCheckDeps, type UpdateHandle } from "./use-update-check";
 
-function deps(overrides: Partial<UpdateCheckDeps> = {}, body?: string): UpdateCheckDeps & { calls: string[] } {
+function deps(overrides: Partial<UpdateCheckDeps> = {}, body?: string, currentVersion = "0.1.0"): UpdateCheckDeps & { calls: string[] } {
   const calls: string[] = [];
   const update: UpdateHandle = {
     version: "0.2.0",
+    currentVersion,
     body,
     downloadAndInstall: vi.fn(() => {
       calls.push("install");
@@ -27,10 +28,63 @@ function deps(overrides: Partial<UpdateCheckDeps> = {}, body?: string): UpdateCh
       calls.push("relaunch");
       return Promise.resolve();
     }),
+    exit: vi.fn(() => {
+      calls.push("exit");
+      return Promise.resolve();
+    }),
     warn: vi.fn(),
     ...overrides,
   };
 }
+
+describe("cập nhật bắt buộc", () => {
+  const FORCED = "- Sửa ghi state.json.\n\n<!-- min-version: 0.2.0 -->\n<!-- min-reason: bản cũ ghi hỏng state.json -->";
+
+  it("đọc mốc trong release notes; chỉ ép khi bản đang chạy thấp hơn mốc", () => {
+    expect(forcedUpdate(FORCED, "0.1.9")).toEqual({ minVersion: "0.2.0", reason: "bản cũ ghi hỏng state.json" });
+    expect(forcedUpdate(FORCED, "0.2.0")).toBeNull();
+    expect(forcedUpdate("- Thường.", "0.1.0")).toBeNull();
+    expect(compareVersions("1.0.9", "1.0.10")).toBeLessThan(0);
+  });
+
+  it("dưới mốc: báo (chỉ một nút) rồi cài luôn, không hỏi Có/Không; dòng ẩn không lọt vào hộp thoại", async () => {
+    const d = deps({}, FORCED);
+    await expect(runUpdateCheck(d)).resolves.toBe("installed");
+    expect(d.calls).toEqual(["message", "install", "message", "relaunch"]);
+    expect(d.ask).not.toHaveBeenCalled();
+    const [text, options] = vi.mocked(d.message).mock.calls[0];
+    expect(options).toMatchObject({ okLabel: "Cập nhật ngay", kind: "warning" });
+    expect(text).toContain("bản cập nhật bắt buộc — bản 0.1.0 đang dùng không dùng tiếp được");
+    expect(text).toContain("Lý do: bản cũ ghi hỏng state.json");
+    expect(text).toContain("• Sửa ghi state.json.");
+    expect(text).not.toContain("min-version");
+  });
+
+  it("đã đạt mốc thì như bản thường: hỏi Có/Không", async () => {
+    const d = deps({}, FORCED, "0.2.0");
+    await runUpdateCheck(d);
+    expect(d.ask).toHaveBeenCalledWith(expect.stringContaining("Bạn có muốn cập nhật ngay không?"), expect.anything());
+  });
+
+  it("cài lỗi: Thử lại cài lại; Thoát app thì thoát, không cho dùng tiếp", async () => {
+    let attempts = 0;
+    const d = deps({ ask: vi.fn(() => Promise.resolve(attempts < 2)) }, FORCED);
+    const update = await d.check();
+    update!.downloadAndInstall = vi.fn(() => {
+      attempts += 1;
+      return Promise.reject(new Error("mất mạng"));
+    });
+    d.check = vi.fn(() => Promise.resolve(update));
+    await expect(runUpdateCheck(d)).resolves.toBe("exited");
+    expect(attempts).toBe(2);
+    expect(d.ask).toHaveBeenCalledWith(
+      expect.stringContaining("mất mạng"),
+      expect.objectContaining({ okLabel: "Thử lại", cancelLabel: "Thoát app" }),
+    );
+    expect(d.exit).toHaveBeenCalledWith(0);
+    expect(d.relaunch).not.toHaveBeenCalled();
+  });
+});
 
 describe("runUpdateCheck", () => {
   it("có bản mới và đồng ý: hỏi → tải → báo → khởi động lại", async () => {

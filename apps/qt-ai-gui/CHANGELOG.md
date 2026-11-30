@@ -1,6 +1,7 @@
 # Có gì mới
 
 ## Chưa phát hành
+- Từ bản này, bản cập nhật sửa lỗi nặng có thể được đánh dấu **bắt buộc**. Khi đó app báo lý do rồi tự tải, cài và khởi động lại, không có nút Không; tải lỗi thì chọn Thử lại hoặc Thoát app. Các bản thường vẫn hỏi Có/Không như trước.
 - Màn chọn truyện: danh sách thư viện tự nạp thêm khi cuộn gần cuối, không phải bấm **Xem thêm** từng lần nữa. Mở một truyện rồi quay lại thì màn giữ nguyên ô tìm, bộ lọc, số truyện đã nạp và vị trí cuộn, danh sách hiện ngay chứ không phải chờ quét lại thư viện. Cột **Phiên này** bên phải và hộp **Chuyển truyện** (Ctrl+K) cũng tự nạp thêm khi cuộn như vậy.
 - Màn chọn truyện có ô **Sắp xếp** cạnh ô tìm: Mới cập nhật (như trước), Tên A → Z, Còn nhiều chương chưa dịch, Còn ít chương chưa dịch. "Chưa dịch" là tổng trừ đã dịch, đúng số trên thẻ (gồm cả chương lỗi, bỏ qua). Hai chế độ theo số chương chỉ xếp các truyện còn dở; truyện đã dịch xong luôn nằm sau, truyện chưa khởi tạo nằm cuối. App nhớ lựa chọn khi mở lại. Nút **Dịch tất cả truyện chưa xong** chọn truyện theo đúng thứ tự đang hiện.
 - Cải thiện prompt dịch: 鲛人 luôn dịch là "giao nhân" (không còn "người giao"), 人鱼 là "nhân ngư" / "người cá", 美人鱼 là "mỹ nhân ngư" hoặc "nàng tiên cá"; thuật ngữ, sinh vật mới gặp lần đầu được chốt một cách dịch và dùng thống nhất cả chương.

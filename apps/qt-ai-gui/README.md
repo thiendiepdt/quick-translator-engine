@@ -116,6 +116,22 @@ git commit -am "release(qt-ai-gui): 0.2.0"
 git tag qt-ai-gui-v0.2.0 && git push origin HEAD --tags
 ```
 
+### Ép cập nhật (mặc định không ép)
+
+Thêm một dòng ẩn vào mục của bản cần ép trong `CHANGELOG.md` (viết sẵn dưới `## Chưa phát hành` cũng được):
+
+```
+## Chưa phát hành
+<!-- bắt buộc: bản cũ ghi hỏng state.json khi … -->
+- Sửa …
+```
+
+Phần sau `:` là lý do hiện cho người dùng, bỏ trống được (`<!-- bắt buộc -->`). Lúc release, `scripts/changelog.mjs` lấy bản đánh
+dấu mới nhất tính tới bản đang phát hành làm mốc, ghi dòng ẩn `<!-- min-version: x.y.z -->` (+ `<!-- min-reason: … -->`) vào thân
+release, tức `notes` của `latest.json`. Các release thường sau đó tự mang lại mốc này, nên người còn ở bản cũ không lọt qua. App chạy
+bản thấp hơn mốc thì không có nút Không: báo, tải, cài rồi khởi động lại; cài lỗi thì hỏi Thử lại / Thoát app. Máy mất mạng lúc
+mở app không biết có mốc nên vẫn dùng được. Kiểm trước khi tag: `node scripts/changelog.mjs section <x.y.z>` in đúng thân release.
+
 Khoá ký sinh bằng `npx tauri signer generate -w ~/.tauri/qt-ai-gui.key --ci` (không mật khẩu, secret password để rỗng); public key
 nằm ở `plugins.updater.pubkey` trong `tauri.conf.json`. Mất private key thì bản đã phát hành không nhận bản mới nữa, phải đổi pubkey
 và người dùng cài tay một lần.

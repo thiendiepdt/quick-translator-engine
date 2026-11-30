@@ -5,7 +5,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { draftFromCommits, FALLBACK_ITEM, parseChangelog, promoteUnreleased, sectionBody } from "./changelog.mjs";
+import {
+  compareVersions,
+  draftFromCommits,
+  FALLBACK_ITEM,
+  forcedFloor,
+  parseChangelog,
+  promoteUnreleased,
+  releaseBody,
+  sectionBody,
+} from "./changelog.mjs";
 import { parseChangelog as parseChangelogTs } from "../src/lib/changelog.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -124,6 +133,43 @@ describe("draftFromCommits", () => {
         "featured: không phải feat",
       ]),
     ).toEqual(["Dialog đồng bộ tiến độ.", "Đổi định dạng.", "Đọc chương nhanh hơn.", "Lệch tiến độ chỉ tính bản dịch mới."]);
+  });
+});
+
+describe("bản cập nhật bắt buộc", () => {
+  const FORCED = `# Có gì mới
+
+## 1.0.38 — 2026-12-05
+- Bản thường sau bản bắt buộc.
+
+## 1.0.37 — 2026-12-04
+<!-- bắt buộc: bản cũ ghi hỏng state.json -->
+- Sửa ghi state.json.
+
+## 1.0.36 — 2026-12-03
+<!-- bắt buộc -->
+- Đổi API.
+
+## 1.0.35 — 2026-12-01
+- Bản cũ.
+`;
+
+  it("mốc bắt buộc là bản đánh dấu mới nhất tính tới bản đang phát hành, kèm lý do", () => {
+    expect(forcedFloor(FORCED, "1.0.38")).toEqual({ version: "1.0.37", reason: "bản cũ ghi hỏng state.json" });
+    expect(forcedFloor(FORCED, "1.0.36")).toEqual({ version: "1.0.36", reason: null });
+    expect(forcedFloor(FORCED, "1.0.35")).toBeNull();
+    expect(forcedFloor(SAMPLE, "1.0.1")).toBeNull();
+  });
+
+  it("thân release: bullet như cũ, thêm dòng ẩn min-version / min-reason; release thường sau đó vẫn mang mốc", () => {
+    expect(releaseBody(FORCED, "1.0.38")).toBe(
+      "- Bản thường sau bản bắt buộc.\n\n<!-- min-version: 1.0.37 -->\n<!-- min-reason: bản cũ ghi hỏng state.json -->",
+    );
+    expect(releaseBody(FORCED, "1.0.36")).toBe("- Đổi API.\n\n<!-- min-version: 1.0.36 -->");
+    expect(releaseBody(FORCED, "1.0.35")).toBe("- Bản cũ.");
+    // Dòng đánh dấu không phải bullet: không lọt vào ghi chú hiện cho người dùng.
+    expect(sectionBody(FORCED, "1.0.37")).toBe("- Sửa ghi state.json.");
+    expect(compareVersions("1.0.9", "1.0.10")).toBeLessThan(0);
   });
 });
 

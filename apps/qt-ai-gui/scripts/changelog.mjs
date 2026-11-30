@@ -4,8 +4,9 @@
 //   - bullet một dòng
 //   ## 1.0.21 — 2026-10-13     ← mới nhất trước
 // Bản TS cùng ngữ nghĩa ở src/lib/changelog.ts (app đọc file qua ?raw) — sửa parser thì sửa cả hai.
-// CLI: node scripts/changelog.mjs section <x.y.z>        → in phần bullet của bản đó
+// CLI: node scripts/changelog.mjs section <x.y.z>        → in thân release của bản đó (bullet + mốc bắt buộc nếu có)
 //      node scripts/changelog.mjs github-output <x.y.z>  → ghi `body` vào $GITHUB_OUTPUT (workflow release)
+// Ép cập nhật: thêm dòng `<!-- bắt buộc -->` (hoặc `<!-- bắt buộc: lý do -->`) vào mục của bản cần ép — xem forcedFloor.
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -43,6 +44,62 @@ export function parseChangelog(text) {
 export function sectionBody(text, version) {
   const entry = parseChangelog(text).find((e) => e.version === version);
   return entry ? entry.items.map((item) => `- ${item}`).join("\n") : null;
+}
+
+/** So hai phiên bản x.y.z theo số: âm khi a < b. */
+export function compareVersions(a, b) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  }
+  return 0;
+}
+
+/**
+ * Dòng ẩn đánh dấu bản cập nhật bắt buộc, đặt trong mục của bản đó (thường viết sẵn dưới "Chưa phát hành"):
+ * `<!-- bắt buộc -->` hoặc `<!-- bắt buộc: lý do hiện cho người dùng -->`. GitHub không hiện comment; hộp thoại cập
+ * nhật chỉ lấy bullet.
+ */
+const FORCED_MARK = /^<!--\s*bắt buộc(?:\s*:\s*(.*?))?\s*-->$/iu;
+
+/**
+ * Bản bắt buộc mới nhất tính tới `version` (gồm chính nó): máy đang chạy bản thấp hơn phải cập nhật. Tính trên cả
+ * file nên release thường sau đó vẫn mang mốc này — người còn ở bản cũ không lọt qua bản bắt buộc. Không có thì null.
+ * @returns {{ version: string, reason: string | null } | null}
+ */
+export function forcedFloor(text, version) {
+  let current = null;
+  let best = null;
+  for (const line of text.split(/\r?\n/)) {
+    const released = RELEASED_HEADING.exec(line);
+    if (released) {
+      current = released[1];
+      continue;
+    }
+    if (line.startsWith("## ")) {
+      current = null;
+      continue;
+    }
+    const mark = FORCED_MARK.exec(line.trim());
+    if (!mark || !current || compareVersions(current, version) > 0) continue;
+    if (!best || compareVersions(current, best.version) > 0) best = { version: current, reason: mark[1]?.trim() || null };
+  }
+  return best;
+}
+
+/**
+ * Thân release (= `notes` trong latest.json): bullet của bản, thêm dòng ẩn `<!-- min-version: x.y.z -->` (và
+ * `<!-- min-reason: … -->`) khi có bản bắt buộc — app đọc để ép cập nhật. Không có bản đó thì null.
+ */
+export function releaseBody(text, version) {
+  const body = sectionBody(text, version);
+  if (!body) return null;
+  const floor = forcedFloor(text, version);
+  if (!floor) return body;
+  const lines = [body, "", `<!-- min-version: ${floor.version} -->`];
+  if (floor.reason) lines.push(`<!-- min-reason: ${floor.reason.replaceAll("-->", "→")} -->`);
+  return lines.join("\n");
 }
 
 /**
@@ -104,7 +161,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(1);
   }
   const path = join(dirname(fileURLToPath(import.meta.url)), "..", "CHANGELOG.md");
-  const body = sectionBody(readFileSync(path, "utf8"), version);
+  const body = releaseBody(readFileSync(path, "utf8"), version);
   if (!body) {
     console.error(`CHANGELOG.md chưa có mục cho bản ${version} (hoặc mục rỗng) — viết "## ${version} — <ngày>" trước khi phát hành.`);
     process.exit(1);
