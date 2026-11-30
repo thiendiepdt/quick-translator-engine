@@ -46,10 +46,21 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
   if (items.length === 0 && !hint) return null;
   const locked = running || dirty || busy;
 
-  /** Mục mới trái cách dịch cũ: bỏ câu hỏi rồi mở Rà chương cũ cho chính mục đó (người dùng gõ cụm cũ cần thay). */
-  async function backfillOld(item: Pending) {
-    await answer(item, "dismiss");
-    setHint({ key: item.source, from: "", to: item.target });
+  /**
+   * Mở Rà chương cũ cho câu hỏi "khác cách dịch cũ" mà KHÔNG bỏ câu hỏi: lỡ đóng hộp thoại (kể cả lúc đang rà) thì câu
+   * hỏi vẫn còn để mở lại. Câu hỏi chỉ mất khi thay xong (`onRemaining` về 0) hoặc bấm Đã xem. Câu sinh ra sau khi
+   * gộp có cụm cũ ở `similarTarget` — điền sẵn vào ô Cụm sai.
+   */
+  function backfillOld(item: Pending) {
+    setHint({ key: item.source, from: item.similarTarget, to: item.target });
+  }
+
+  /** Rà xong không còn đoạn nào thiếu cách dịch: câu hỏi Rà chương cũ của khoá này hết việc, bỏ khỏi hàng chờ. */
+  function settleIfDone(key: string, total: number) {
+    if (total > 0 || !items.some((item) => item.kind === "oldUsage" && item.source === key)) return;
+    void glossaryPendingResolve(root, key, "dismiss")
+      .catch(() => undefined)
+      .finally(reload);
   }
 
   async function answer(item: Pending, choice: "keepOld" | "useNew" | "dismiss") {
@@ -74,8 +85,9 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
         <>
           <p className="text-sm font-medium">Chờ xác nhận ({items.length})</p>
           <p className="text-xs text-muted-foreground">
-            Mục mới tự học nghi trùng mục cũ. Mục mới đã dùng trong bản dịch; chọn cùng một thì glossary đổi theo và mở Rà
-            chương cũ.
+            Mục glossary mới tự học cần xem lại: nghi trùng một mục cũ (tác giả gõ lệch tên), hoặc các chương dịch trước
+            khi có mục này dùng cách dịch khác. Chọn cùng một thì glossary đổi theo và mở Rà chương cũ. Câu hỏi giữ ở đây
+            tới khi thay xong trong chương cũ hoặc bấm Đã xem / Hai thứ khác nhau — lỡ đóng hộp thoại Rà thì mở lại được.
             {running && " Đang có phiên dịch chạy — dừng trước khi trả lời."}
             {!running && dirty && " Lưu thay đổi trên form trước khi trả lời."}
           </p>
@@ -90,9 +102,10 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {item.similarCount} / {item.sourceCount} đoạn đã dịch có {item.source} không dùng “{item.target}”
+                      {item.similarTarget && ` — cách dịch cũ “${item.similarTarget}”`}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => void backfillOld(item)}>
+                      <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => backfillOld(item)}>
                         Rà chương cũ
                       </Button>
                       <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => void answer(item, "dismiss")}>
@@ -143,6 +156,7 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
           target={hint.to}
           initialFrom={hint.from}
           running={running}
+          onRemaining={(total) => settleIfDone(hint.key, total)}
         />
       )}
     </div>

@@ -49,6 +49,27 @@ fn dung_ten_cu_doi_muc_moi_va_goi_y_ra_chuong_cu() {
 }
 
 #[test]
+fn gop_ma_chuong_cu_con_ten_bi_thay_thi_doi_thanh_cau_ra_chuong_cu_dien_san_cum_sai() {
+    let dir = story_with_twins();
+    let paths = story_paths(dir.path());
+    // Chương đã dịch dùng tên mới "Tiêu Xá" cho 萧姹 — giữ tên cũ thì đoạn này cần thay.
+    fs::write(dir.path().join("raw").join("0001.txt"), "萧姹笑了。\n萧诧走了。").unwrap();
+    fs::create_dir_all(dir.path().join("out")).unwrap();
+    fs::write(dir.path().join("out").join("0001.txt"), "Tiêu Xá cười.\n\nTiêu Sá đi rồi.\n").unwrap();
+    resolve_pending(&paths, "萧姹", PendingChoice::KeepOld).unwrap().unwrap();
+    let pending = load_pending(&paths);
+    assert_eq!(pending.len(), 1, "lỡ đóng hộp thoại Rà vẫn còn câu hỏi để mở lại");
+    let follow = &pending[0];
+    assert_eq!(follow.kind, SimilarKind::OldUsage);
+    assert_eq!((follow.source.as_str(), follow.target.as_str()), ("萧姹", "Tiêu Sá"));
+    assert_eq!(follow.similar_target, "Tiêu Xá", "cụm sai điền sẵn");
+    assert_eq!((follow.source_count, follow.similar_count), (1, 1));
+    // Đã xem → mất hẳn, không gộp gì thêm.
+    assert!(resolve_pending(&paths, "萧姹", PendingChoice::Dismiss).unwrap().is_none());
+    assert!(load_pending(&paths).is_empty());
+}
+
+#[test]
 fn dung_ten_moi_doi_muc_cu() {
     let dir = story_with_twins();
     let paths = story_paths(dir.path());

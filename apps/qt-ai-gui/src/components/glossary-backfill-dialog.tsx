@@ -1,5 +1,5 @@
 import { Replace, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,8 @@ interface Props {
   running: boolean;
   /** Cụm sai điền sẵn (gộp mục nghi trùng: tên cũ cần thay). */
   initialFrom?: string;
+  /** Số đoạn còn thiếu cách dịch, báo sau lần rà đầu và sau mỗi lần thay — mở từ câu hỏi Chờ xác nhận thì về 0 mới bỏ câu hỏi. */
+  onRemaining?: (total: number) => void;
 }
 
 type Usage = z.infer<typeof glossaryUsageSchema>;
@@ -36,19 +38,24 @@ type Usage = z.infer<typeof glossaryUsageSchema>;
  * muộn, tên tác giả gõ lệch, vừa đổi bản dịch). Người dùng gõ cụm sai, xem trước số chỗ, rồi thay — chỉ trong các
  * đoạn có khoá ở raw.
  */
-export function GlossaryBackfillDialog({ open, onOpenChange, root, source, target, running, initialFrom = "" }: Props) {
+export function GlossaryBackfillDialog({ open, onOpenChange, root, source, target, running, initialFrom = "", onRemaining }: Props) {
   const [usage, setUsage] = useState<Usage>();
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(target);
   const [preview, setPreview] = useState<string>();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const reportRemaining = useEffectEvent((total: number) => onRemaining?.(total));
 
   // Hộp thoại chỉ được dựng khi mở (gỡ khi đóng), nên state khởi tạo đã sạch — effect chỉ rà.
   useEffect(() => {
     let alive = true;
     void glossaryScan(root, source, target)
-      .then((result) => alive && setUsage(result))
+      .then((result) => {
+        if (!alive) return;
+        setUsage(result);
+        reportRemaining(result.total);
+      })
       .catch((error: unknown) => alive && setStatus(error instanceof Error ? error.message : "Không rà được"));
     return () => {
       alive = false;
@@ -63,7 +70,9 @@ export function GlossaryBackfillDialog({ open, onOpenChange, root, source, targe
       if (apply) {
         setPreview(undefined);
         setStatus(`Đã thay ${summary}.`);
-        setUsage(await glossaryScan(root, source, target));
+        const rescanned = await glossaryScan(root, source, target);
+        setUsage(rescanned);
+        onRemaining?.(rescanned.total);
       } else {
         setPreview(result.occurrences > 0 ? `Sẽ thay ${summary}.` : "Không có chỗ nào khớp cụm này trong các đoạn có khoá.");
       }

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GlossaryPendingPanel } from "@/components/glossary-pending-panel";
-import { glossaryPendingList, glossaryPendingResolve, glossaryScan } from "@/lib/api";
+import { glossaryBackfill, glossaryPendingList, glossaryPendingResolve, glossaryScan } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
   glossaryPendingList: vi.fn(),
@@ -51,6 +51,58 @@ describe("GlossaryPendingPanel", () => {
     expect(onStoryChanged).toHaveBeenCalled();
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Tiêu Xá")).toBeInTheDocument();
+  });
+
+  const oldUsage = {
+    source: "第二次未来模拟",
+    target: "Lần Mô Phỏng Tương Lai Thứ Hai",
+    category: "common",
+    chapter: "0330",
+    similarSource: "第二次未来模拟",
+    similarTarget: "",
+    similarCategory: "common",
+    kind: "oldUsage" as const,
+    sourceCount: 12,
+    similarCount: 10,
+  };
+  const lacking = {
+    total: 10,
+    chapters: 6,
+    skipped: 0,
+    hits: [{ chapter: "0329", paragraph: 2, text: "Trần Phàm mở 【Mô Phỏng Tương Lai Lần Thứ Hai】." }],
+  };
+
+  it("Rà chương cũ không bỏ câu hỏi: lỡ đóng hộp thoại vẫn mở lại được; thay xong hết thì câu hỏi tự mất", async () => {
+    const user = userEvent.setup();
+    vi.mocked(glossaryPendingList).mockResolvedValueOnce([oldUsage]).mockResolvedValueOnce([oldUsage]).mockResolvedValue([]);
+    vi.mocked(glossaryScan).mockResolvedValueOnce(lacking).mockResolvedValueOnce(lacking);
+    vi.mocked(glossaryPendingResolve).mockResolvedValue(null);
+    render(<GlossaryPendingPanel root={"D:\\t"} running={false} dirty={false} onStoryChanged={vi.fn()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Rà chương cũ" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(glossaryPendingResolve).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Rà chương cũ" }));
+    expect(await screen.findByText(/^10 đoạn ở 6 chương/)).toBeInTheDocument();
+    expect(glossaryPendingResolve).not.toHaveBeenCalled();
+    vi.mocked(glossaryBackfill).mockResolvedValue({ chapters: 6, paragraphs: 10, occurrences: 10, skipped: 0 });
+    await user.type(screen.getByLabelText("Cụm sai"), "Mô Phỏng Tương Lai Lần Thứ Hai");
+    await user.click(screen.getByRole("button", { name: /Xem trước/ }));
+    await user.click(await screen.findByRole("button", { name: /Thay trong chương cũ/ }));
+    await waitFor(() => expect(glossaryPendingResolve).toHaveBeenCalledWith("D:\\t", "第二次未来模拟", "dismiss"));
+  });
+
+  it("câu Rà chương cũ sinh ra sau khi gộp ghi cách dịch cũ và điền sẵn vào ô Cụm sai", async () => {
+    const user = userEvent.setup();
+    vi.mocked(glossaryPendingList).mockResolvedValue([{ ...oldUsage, source: "萧姹", target: "Tiêu Sá", similarTarget: "Tiêu Xá" }]);
+    vi.mocked(glossaryScan).mockResolvedValue(lacking);
+    render(<GlossaryPendingPanel root={"D:\\t"} running={false} dirty={false} onStoryChanged={vi.fn()} />);
+    expect(await screen.findByText(/cách dịch cũ “Tiêu Xá”/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rà chương cũ" }));
+    expect(await screen.findByLabelText("Cụm sai")).toHaveValue("Tiêu Xá");
   });
 
   it("form chưa lưu thì khoá nút; tên có · chỉ có nút Đã xem", async () => {

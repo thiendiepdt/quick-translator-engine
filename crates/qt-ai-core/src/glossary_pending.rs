@@ -37,7 +37,8 @@ pub enum SimilarKind {
     /// Khoá ngắn là đầu / đuôi khoá dài, cả hai phiên âm từng chữ mà có tiếng lệch âm.
     Prefix,
     /// Mục mới trái cách dịch ở chương cũ: `source_count` đoạn cũ có khoá, `similar_count` đoạn trong đó thiếu cách
-    /// dịch mới. Không có mục cũ để gộp; người dùng Rà chương cũ hoặc bỏ qua.
+    /// dịch mới. Không có mục cũ để gộp; người dùng Rà chương cũ hoặc bỏ qua. `similar_target` rỗng, trừ câu sinh ra
+    /// sau khi gộp (`resolve_pending`): khi đó là cách dịch cũ cần thay, app điền sẵn vào ô Cụm sai.
     OldUsage,
 }
 
@@ -234,6 +235,10 @@ pub struct BackfillHint {
 }
 
 /// Áp lựa chọn cho câu hỏi của khoá `source`, ghi story.json và hàng chờ. Gộp chỉ cho kiểu đồng âm / đảo chữ.
+///
+/// Gộp xong mà chương cũ còn đoạn dùng cách dịch bị thay, câu hỏi đổi thành một câu Rà chương cũ (`OldUsage`, cụm
+/// cũ ở `similar_target`) đứng ở chỗ cũ trong hàng chờ: người dùng lỡ đóng hộp thoại Rà thì vẫn mở lại được, cụm
+/// sai vẫn điền sẵn. Câu đó chỉ mất khi thay xong hoặc người dùng bấm Đã xem.
 pub fn resolve_pending(paths: &StoryPaths, source: &str, choice: PendingChoice) -> Result<Option<BackfillHint>> {
     let mut pending = load_pending(paths);
     let Some(index) = pending.iter().position(|entry| entry.source == source) else {
@@ -249,6 +254,24 @@ pub fn resolve_pending(paths: &StoryPaths, source: &str, choice: PendingChoice) 
         };
         story.glossary.entry(group.clone()).or_default().insert(key.clone(), to.clone());
         save_story_config(paths, &story)?;
+        let (with_key, lacking) = crate::backfill::scan_keys_usage(paths, &[(key.as_str(), to.as_str())])?[0];
+        if lacking > 0 && !pending.iter().any(|other| &other.source == key) {
+            pending.insert(
+                index,
+                PendingEntry {
+                    source: key.clone(),
+                    target: to.clone(),
+                    category: group.clone(),
+                    chapter: entry.chapter.clone(),
+                    similar_source: key.clone(),
+                    similar_target: from.clone(),
+                    similar_category: group.clone(),
+                    kind: SimilarKind::OldUsage,
+                    source_count: with_key,
+                    similar_count: lacking,
+                },
+            );
+        }
         hint = Some(BackfillHint { key: key.clone(), from: from.clone(), to: to.clone() });
     }
     save_pending(paths, &pending)?;
