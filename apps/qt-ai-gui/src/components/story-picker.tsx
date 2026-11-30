@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowDownUp,
   Download,
   FileType,
   FolderOpen,
@@ -23,6 +24,7 @@ import { IssueChips } from "@/components/issue-chips";
 import { SourceChip } from "@/components/source-chip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VnLibraryScanButton } from "@/components/vn-library-scan-button";
 import {
   Dialog,
@@ -46,6 +48,7 @@ import {
 } from "@/lib/api";
 import { useAutoLoadMore } from "@/hooks/use-auto-load-more";
 import { storyLabel } from "@/hooks/use-session-events";
+import { LIBRARY_SORTS, librarySortOf, sortLibrary, type LibrarySort } from "@/lib/library-sort";
 import { pathKey, samePath } from "@/lib/paths";
 import { filterByQuery, PAGE_SIZE, storyIssues } from "@/lib/switcher";
 import { clockLabel, engineLabel } from "@/lib/types";
@@ -224,6 +227,8 @@ export function StoryPicker() {
   /** Chỉ hiện truyện thư viện có chương lỗi / bỏ qua. */
   const [onlyIssues, setOnlyIssues] = useState(restored?.onlyIssues ?? false);
   const [onlyInApp, setOnlyInApp] = useState(restored?.onlyInApp ?? false);
+  /** Thứ tự danh sách thư viện, lưu trong AppConfig (app data) như chiều ngang vùng đọc. */
+  const sort = librarySortOf(useStoryStore((s) => s.config?.librarySort));
   const scroller = useRef<HTMLElement>(null);
   /** Vị trí cuộn mới nhất (đọc lúc gỡ màn, khi đó ref của phần tử đã rời). */
   const scrollTop = useRef(restored?.scrollTop ?? 0);
@@ -433,6 +438,19 @@ export function StoryPicker() {
     }
   }
 
+  /** Đổi thứ tự thư viện: lưu vào AppConfig, danh sách về khúc đầu và cuộn lên đầu. */
+  async function changeSort(next: LibrarySort) {
+    const config = useStoryStore.getState().config;
+    if (!config || next === sort) return;
+    setLimit(PAGE_SIZE);
+    scroller.current?.scrollTo?.({ top: 0 });
+    try {
+      setConfig(await appConfigSet({ ...config, librarySort: next }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không lưu được thứ tự thư viện");
+    }
+  }
+
   const rowProps = (item: RecentSummary) => {
     if (!isRunning(item.root)) return {};
     const session = sessions[pathKey(item.root)];
@@ -462,7 +480,8 @@ export function StoryPicker() {
     if (root) await saveLibrary(root);
   }, [saveLibrary]);
 
-  const libraryRows = useMemo(() => (libraryRoot ? library : []), [libraryRoot, library]);
+  // Xếp một lần ở đây: lọc lỗi / tải raw, ô tìm và "Dịch tất cả" (chọn truyện theo thứ tự danh sách) đều theo đó.
+  const libraryRows = useMemo(() => (libraryRoot ? sortLibrary(library, sort) : []), [libraryRoot, library, sort]);
   // Truyện có chương lỗi / bỏ qua, tính cả số live của phiên đang chạy (chương vừa lỗi hiện ngay).
   const issueRows = useMemo(
     () =>
@@ -491,6 +510,7 @@ export function StoryPicker() {
     root: scroller,
   });
   const showSearch = libraryRows.length > 8;
+  const showSort = libraryRows.length > 1;
   // "Dịch tất cả": truyện thư viện còn chương chờ mà chưa có phiên, theo thứ tự danh sách; số bắt đầu được
   // lần này bị chặn bởi chỗ trống dưới giới hạn song song.
   const unfinished = useMemo(
@@ -629,10 +649,10 @@ export function StoryPicker() {
               </p>
             ) : (
               <>
-                {(showSearch || showIssueFilter || showInAppFilter) && (
-                  <div className="mb-2 flex items-center gap-2">
+                {(showSearch || showSort || showIssueFilter || showInAppFilter) && (
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
                     {showSearch && (
-                      <div className="relative min-w-0 flex-1">
+                      <div className="relative min-w-48 flex-1">
                         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           value={query}
@@ -646,12 +666,34 @@ export function StoryPicker() {
                         />
                       </div>
                     )}
+                    {showSort && (
+                      <Select
+                        value={sort}
+                        onValueChange={(value) => void changeSort(librarySortOf(value))}
+                      >
+                        <SelectTrigger
+                          aria-label="Sắp xếp thư viện"
+                          title="Thứ tự danh sách thư viện. Chưa dịch = tổng − đã dịch; truyện đã xong luôn xuống sau truyện còn dở."
+                          className={cn("w-auto shrink-0", !showSearch && "ml-auto")}
+                        >
+                          <ArrowDownUp className="text-muted-foreground" />
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {LIBRARY_SORTS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
                     {showIssueFilter && (
                       <Button
                         variant={onlyIssues ? "secondary" : "outline"}
                         aria-pressed={onlyIssues}
                         title="Chỉ hiện truyện có chương lỗi hoặc bị bỏ qua — các chương này không tự được dịch lại"
-                        className={cn("shrink-0", !showSearch && "ml-auto")}
+                        className={cn("shrink-0", !showSearch && !showSort && "ml-auto")}
                         onClick={() => {
                           setOnlyIssues((value) => !value);
                           setLimit(PAGE_SIZE);
@@ -665,7 +707,7 @@ export function StoryPicker() {
                         variant={onlyInApp ? "secondary" : "outline"}
                         aria-pressed={onlyInApp}
                         title="Chỉ hiện truyện đã đánh dấu tải raw trong app (đánh dấu ở trang Tải raw của truyện)"
-                        className={cn("shrink-0", !showSearch && !showIssueFilter && "ml-auto")}
+                        className={cn("shrink-0", !showSearch && !showSort && !showIssueFilter && "ml-auto")}
                         onClick={() => {
                           setOnlyInApp((value) => !value);
                           setLimit(PAGE_SIZE);

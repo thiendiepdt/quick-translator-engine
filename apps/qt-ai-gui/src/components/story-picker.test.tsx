@@ -471,6 +471,28 @@ describe("StoryPicker · Thư viện", () => {
       });
     });
 
+    it("sắp xếp còn ít chương chưa dịch: danh sách và Dịch tất cả theo thứ tự đó, nhớ lựa chọn khi mở lại", async () => {
+      const user = userEvent.setup();
+      const first = render(<StoryPicker />);
+      await screen.findByText("A");
+      await user.click(screen.getByRole("combobox", { name: "Sắp xếp thư viện" }));
+      await user.click(await screen.findByRole("option", { name: "Còn ít chương chưa dịch" }));
+      // Lựa chọn lưu trong AppConfig (app data), không phải localStorage.
+      expect(appConfigSet).toHaveBeenLastCalledWith(expect.objectContaining({ librarySort: "remainingAsc" }));
+      const order = () => screen.getAllByRole("listitem").map((item) => item.textContent?.match(/D:\\lib\\([a-z-]+)/)?.[1]);
+      // Còn dở theo số chương chưa dịch tăng dần (bằng nhau giữ thứ tự cập nhật), rồi truyện xong, chưa khởi tạo cuối.
+      expect(order()).toEqual(["loi", "d", "c", "b", "a", "xong", "chua-init"]);
+
+      await user.click(screen.getByRole("button", { name: "Dịch tất cả truyện chưa xong (3)" }));
+      expect(await screen.findByRole("checkbox", { name: /D · 1 chương/ })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /B · 5 chương/ })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /A · 8 chương/ })).toBeDisabled();
+      first.unmount();
+
+      render(<StoryPicker />);
+      expect(screen.getByRole("combobox", { name: "Sắp xếp thư viện" })).toHaveTextContent("Còn ít chương chưa dịch");
+    });
+
     it("xác nhận rồi bắt đầu phiên cho các truyện còn chương chờ trong giới hạn song song, vào truyện đầu tiên", async () => {
       const user = userEvent.setup();
       render(<StoryPicker />);

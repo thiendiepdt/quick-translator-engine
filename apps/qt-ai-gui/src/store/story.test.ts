@@ -258,6 +258,7 @@ describe("openStory/closeStory", () => {
       themeMode: "system",
       readingWidth: "normal",
       lineNumbers: false,
+      librarySort: "updated",
       resumeOnQuota: false,
       useMcp: true,
       autoUpdateExtensions: true,

@@ -449,6 +449,8 @@ export const appConfigSchema = z.object({
   readingWidth: z.string().default("normal"),
   /** Trang đọc đánh số từng đoạn ở tab Bản dịch và Gốc; mặc định bật. */
   lineNumbers: z.boolean().default(true),
+  /** Thứ tự thư viện ở màn chọn truyện (`LibrarySort`); giá trị lạ thì như "updated". */
+  librarySort: z.string().default("updated"),
   /** Phiên agy hết quota thì chờ tới giờ reset rồi tự dịch tiếp; mặc định tắt. */
   resumeOnQuota: z.boolean().default(false),
   /** Agent gọi qt-ai qua tool MCP thay vì lệnh terminal (đỡ lag DWM trên Windows 10); mặc định bật. */

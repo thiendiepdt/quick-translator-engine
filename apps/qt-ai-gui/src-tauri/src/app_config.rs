@@ -101,6 +101,9 @@ pub struct AppConfig {
     pub reading_width: String,
     /// Trang đọc đánh số từng đoạn ở tab Bản dịch và Gốc (số trùng nhãn [[n]] trong cảnh báo). Mặc định bật.
     pub line_numbers: bool,
+    /// Thứ tự thư viện ở màn chọn truyện: updated | name | remainingDesc | remainingAsc (UI kiểm tra giá trị, Rust
+    /// chỉ lưu). Mặc định updated — như trước khi có ô Sắp xếp.
+    pub library_sort: String,
     /// Phiên agy hết quota thì chờ tới giờ quota reset rồi tự dịch tiếp, thay vì dừng. Mặc định tắt.
     pub resume_on_quota: bool,
     /// Agent gọi qt-ai qua tool MCP thay vì lệnh terminal — trên Windows 10 mỗi lệnh terminal của agy để lại
@@ -133,6 +136,7 @@ impl Default for AppConfig {
             theme_mode: "system".to_string(),
             reading_width: "normal".to_string(),
             line_numbers: true,
+            library_sort: "updated".to_string(),
             resume_on_quota: false,
             use_mcp: true,
             auto_update_extensions: true,
@@ -228,6 +232,8 @@ mod tests {
         assert_eq!(json["themeMode"], "system");
         assert_eq!(json["readingWidth"], "normal");
         assert_eq!(old.reading_width, "normal");
+        assert_eq!(json["librarySort"], "updated");
+        assert_eq!(old.library_sort, "updated", "config cũ chưa có ô Sắp xếp: thứ tự như trước");
         assert_eq!(old.library_root, None);
         assert_eq!(old.max_parallel, 20);
         assert!(json["libraryRoot"].is_null());
