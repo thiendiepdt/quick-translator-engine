@@ -1,6 +1,7 @@
 # Có gì mới
 
-## Chưa phát hành
+## 1.0.36 — 2026-12-01
+<!-- bắt buộc -->
 - Từ bản này, bản cập nhật sửa lỗi nặng có thể được đánh dấu **bắt buộc**. Khi đó app báo lý do rồi tự tải, cài và khởi động lại, không có nút Không; tải lỗi thì chọn Thử lại hoặc Thoát app. Các bản thường vẫn hỏi Có/Không như trước.
 - Màn chọn truyện: danh sách thư viện tự nạp thêm khi cuộn gần cuối, không phải bấm **Xem thêm** từng lần nữa. Mở một truyện rồi quay lại thì màn giữ nguyên ô tìm, bộ lọc, số truyện đã nạp và vị trí cuộn, danh sách hiện ngay chứ không phải chờ quét lại thư viện. Cột **Phiên này** bên phải và hộp **Chuyển truyện** (Ctrl+K) cũng tự nạp thêm khi cuộn như vậy.
 - Màn chọn truyện có ô **Sắp xếp** cạnh ô tìm: Mới cập nhật (như trước), Tên A → Z, Còn nhiều chương chưa dịch, Còn ít chương chưa dịch. "Chưa dịch" là tổng trừ đã dịch, đúng số trên thẻ (gồm cả chương lỗi, bỏ qua). Hai chế độ theo số chương chỉ xếp các truyện còn dở; truyện đã dịch xong luôn nằm sau, truyện chưa khởi tạo nằm cuối. App nhớ lựa chọn khi mở lại. Nút **Dịch tất cả truyện chưa xong** chọn truyện theo đúng thứ tự đang hiện.
@@ -10,6 +11,11 @@
 - Glossary → **Chờ xác nhận**: bấm **Rà chương cũ** không còn làm mất câu hỏi. Trước đây câu hỏi bị bỏ ngay lúc mở hộp thoại, nên lỡ đóng (kể cả lúc đang rà) là mất luôn. Giờ câu hỏi chỉ mất khi đã thay xong và rà lại không còn đoạn nào dịch khác, hoặc khi bấm **Đã xem**. Chọn **Cùng một — dùng …** thì glossary vẫn đổi ngay, còn việc thay ở chương cũ thành một câu Rà chương cũ có sẵn cụm cần thay, đóng app mở lại vẫn còn.
 - Tải raw bằng extension cần đăng nhập (như QQ阅读): phiên đăng nhập hết hạn thì cửa sổ đăng nhập không còn tự bật lên khi đang ở màn dịch. Lúc mở truyện, app tự tải mục lục để đếm chương mới; lượt này không mở cửa sổ đăng nhập nữa, mà icon Tải raw trên thanh bên hiện chấm cảnh báo "… cần đăng nhập lại — mở trang Tải raw để đăng nhập". Vào trang Tải raw thì cửa sổ đăng nhập mới mở.
 - Đăng nhập xong (bấm Đăng nhập lại, hoặc đăng nhập trong cửa sổ bật lên lúc tải mục lục / tải chương), dòng tài khoản ở trang Tải raw tự kiểm lại và hiện "đã đăng nhập: …". Trước đây đăng nhập lại đúng tài khoản cũ thì dòng này vẫn báo "phiên đã hết hạn" tới khi bấm Kiểm tra.
+- Truyện **Hỗn hợp** (xuyên qua lại cổ đại ↔ hiện đại, vô hạn lưu) giờ tự xưng theo cảnh: cảnh hiện đại xưng tôi / em / tớ theo quan hệ, cảnh cổ đại xưng ta. Trước đây cảnh nào cũng "ta". Hồ sơ truyện có thêm ô **Tự xưng trong thoại** khi bối cảnh là Hỗn hợp; truyện đô thị tu tiên muốn "ta" mọi cảnh thì chọn ở ô này.
+- Mục glossary có khoá trùng từ thường (阳光, 努力, 十八…) không còn bị ép dùng ở mọi chỗ: model chỉ dùng cách dịch trong glossary khi raw dùng chữ đó làm tên riêng. Trước đây "ánh nắng" có thể bị dịch thành tên "Ánh Dương".
+- Tiêu đề chương theo loạt có số ở giữa (沧澜爽五把 → 沧澜爽六把) được dịch cùng khuôn với chương trước; số khoanh tròn (①①) đổi thành số thường khi chốt chương. Tiêu đề kiểu Tấn Giang không có 第N章 (`[21] Tên`) chốt thành `Chương 21: Tên`, số viết chữ trong ngoặc như `(mười bảy)` đổi thành `(17)`.
+- Truyện cổ đại (và cảnh cổ đại của truyện hỗn hợp): bước kiểm tự động bắt danh xưng họ hàng dịch kiểu hiện đại (cậu, mợ, dì, thím, dượng…) khi raw là 舅舅, 舅母, 姨母, 婶婶, 姑父…, để vòng soát sửa về cữu cữu, cữu mẫu, di mẫu, thẩm thẩm, cô phụ. Glossary của truyện đã chốt cách gọi khác thì theo glossary.
+- Dòng lệnh có thêm `qt-ai lint <thư mục truyện>`: soát cả truyện trước khi xuất bản (chữ Hán sót, đoạn lệch, ngoặc kép thẳng, loạt tiêu đề lệch khuôn, tên lệch dấu, lời tác giả, đoạn kết bằng dấu phẩy…). Reset truyện cất `glossary-pending.json` sang bản `.bak`. Bảng thành ngữ thêm 众生平等器, 人畜无害, 半场开香槟, 暴雨梨花.
 
 ## 1.0.35 — 2026-11-21
 - Truyện đặt ngôi kể **Ngôi một — người kể xưng tôi** luôn có một dòng cảnh báo ở màn dịch, ngay dưới nút Bắt đầu dịch, để chắc là không chọn nhầm. Dòng này kèm kết quả đọc thử raw: raw kể ngôi một thì ghi tỉ lệ đoạn có 我 ở lời kể; raw có vẻ kể ngôi ba thì báo đỏ "rất có thể chọn nhầm". Nút **Đổi ở Hồ sơ truyện…** mở trang Hồ sơ truyện để đổi.
