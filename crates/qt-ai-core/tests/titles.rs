@@ -230,3 +230,33 @@ fn prompt_chuong_ke_co_goi_y_loat_tieu_de() {
     // Nằm trong phần system, trước lời dặn dịch cuối và trước raw.
     assert!(hint < prompt.find(qt_ai_core::prompt::prompt_suffix()).unwrap());
 }
+
+// ---- Txt Tấn Giang: tiêu đề `[N]tên:câu dẫn`, không có 第N章 (thoi-mo-toi-tay-chau) ----
+
+#[test]
+fn tieu_de_tan_giang_ngoac_vuong_ve_chuong_n() {
+    // Model lúc viết "Chương 21:", lúc giữ "[21]" của raw; số trong ngoặc lúc là chữ.
+    assert_eq!(
+        tidy_chapter_title("[21] Phệ Nhân trạch (mười bảy): “Bọn ta đã đính hôn.”"),
+        "Chương 21: Phệ Nhân trạch (17): “Bọn ta đã đính hôn.”"
+    );
+    assert_eq!(tidy_chapter_title("[3]Trùng phùng: Từ nay"), "Chương 3: Trùng phùng: Từ nay");
+    assert_eq!(tidy_chapter_title("【12】 Mưa đêm"), "Chương 12: Mưa đêm");
+    assert_eq!(tidy_chapter_title("Chương 5: Phệ Nhân trạch (hai mươi mốt): x"), "Chương 5: Phệ Nhân trạch (21): x");
+    assert_eq!(tidy_chapter_title("Chương 6: Phệ Nhân trạch (Hai mươi lăm)"), "Chương 6: Phệ Nhân trạch (25)");
+    assert_eq!(tidy_chapter_title("Chương 7: Tâm sự (ba mươi tư)"), "Chương 7: Tâm sự (34)");
+    assert_eq!(tidy_chapter_title("Chương 8: Tâm sự (mười)"), "Chương 8: Tâm sự (10)");
+    // Ngoặc không phải số giữ nguyên; số đã là chữ số giữ nguyên.
+    assert_eq!(tidy_chapter_title("Chương 9: Trận chiến (thượng)"), "Chương 9: Trận chiến (thượng)");
+    assert_eq!(tidy_chapter_title("Chương 10: Một ngày (mười hai con giáp)"), "Chương 10: Một ngày (mười hai con giáp)");
+    // Thân bài mở đầu bằng [n] mà không phải tiêu đề chương thì không đụng (chỉ đổi khi là dòng tiêu đề kiểu [n]).
+    assert_eq!(tidy_chapter_title("[Bình luận] Hay quá"), "[Bình luận] Hay quá");
+}
+
+#[test]
+fn raw_tan_giang_ngoac_vuong_la_danh_so_chuong() {
+    use qt_ai_core::titles::parse_source_title;
+    let parsed = parse_source_title("[21]噬人宅（十七）:海潮没想到他胳膊肘朝外拐").expect("là tiêu đề");
+    assert_eq!(parsed.number, Some(21));
+    assert_eq!(parse_source_title("【5】 夜雨").expect("là tiêu đề").number, Some(5));
+}

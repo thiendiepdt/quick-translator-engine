@@ -210,6 +210,12 @@ fn check_chapter(root: &Path, id: &str, record: bool) -> Result<CheckResult> {
         let message = format!("{GLOSSARY_NAME_ISSUE} {} là `{}`, bản dịch viết `{}`", miss.source, miss.target, miss.found);
         paragraph_violation(&parsed, miss.paragraph, message)
     }));
+    // Họ hàng cổ đại (舅舅 → cữu cữu, không cậu): lỗi cứng, riêng phía Rust như mojibake.
+    violations.extend(
+        crate::check::kinship_issues(&paragraphs, &parsed, story.genre.setting, &glossary)
+            .into_iter()
+            .map(|(paragraph, message)| paragraph_violation(&parsed, paragraph, message)),
+    );
     let cast = crate::cast::load_cast(&paths);
     let no_names = crate::story::StringMap::new();
     let names = glossary.get("names").unwrap_or(&no_names);

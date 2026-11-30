@@ -487,7 +487,8 @@ Chỉ xuất các đoạn đã sửa, mỗi đoạn trọn vẹn và mở đầu
         let addressing = crate::cast::addressing_issues(chapter.paragraphs, &parsed, names, chapter.cast).len();
         let near = glossary_near_misses(chapter.paragraphs, &parsed, chapter.glossary).len();
         let syllables = text.iter().filter(|p| !crate::vn_syllable::suspect_syllables(p).is_empty()).count();
-        (han, check_violations(&final_text(text), &story.check_rules, &story.genre).len() + addressing + near + syllables)
+        let kinship = crate::check::kinship_issues(chapter.paragraphs, &parsed, story.genre.setting, chapter.glossary).len();
+        (han, check_violations(&final_text(text), &story.check_rules, &story.genre).len() + addressing + near + syllables + kinship)
     };
     let mut reviewed = draft.to_vec();
     let fixed = patches.len();

@@ -474,6 +474,13 @@ fn addressing_rules(speech: Speech) -> String {
         "- **Đại từ lời kể theo nhân vật.** Ngoài ngoặc kép, nhân vật nam là `hắn`, nữ là {she}, kể cả thiếu niên; trẻ nhỏ (chưa tới tuổi thiếu niên) mặc định `nó`, cả trai lẫn gái. KHÔNG `cậu`, `cậu ta`, `cậu ấy`, `anh ta` trong lời kể. Chỉ nhân vật có đại từ ghi riêng trong danh sách nhân vật có mặt (`lời kể: … (ghi riêng)`) mới dùng đại từ đó. Mỗi người MỘT đại từ lời kể trong cả chương, không lẫn `cậu ta` với `hắn` cho cùng một người."
     ));
     rules.push("- **Tiêu đề chương là câu nói của nhân vật** (raw là lời thoại): xưng hô như trong thoại của chính nhân vật đó ở thân chương, không theo luật người kể.".to_string());
+    if ancient {
+        let scope = if modern { "Ở cảnh cổ đại, danh" } else { "Danh" };
+        let modern_note = if modern { " Cảnh hiện đại thì dùng `cậu`, `mợ`, `dì`, `thím`, `dượng` như bảng hiện đại." } else { "" };
+        rules.push(format!(
+            "- **Họ hàng.** {scope} xưng họ hàng dùng đúng cột Dùng của bảng Họ hàng, cả thoại lẫn lời kể, cả lúc gọi thẳng, một dạng cho cả truyện: `舅舅` / `舅父` → `cữu cữu` / `cữu phụ`, `舅母` / `舅妈` → `cữu mẫu`, `姨母` / `姨妈` → `di mẫu`, `姑姑` / `姑母` → `cô cô` / `cô mẫu`, `婶婶` → `thẩm thẩm`, `姑父` / `姨父` → `cô phụ` / `di phụ` (`舅舅！` → `Cữu cữu!`); KHÔNG `cậu`, `mợ`, `dì`, `thím`, `dượng`.{modern_note}"
+        ));
+    }
     if modern {
         rules.push("- **老师 ngoài trường học.** 老师 dùng để gọi nghệ sĩ, tiền bối trong nghề, nhân viên đoàn phim… vẫn là `thầy` / `cô` + họ theo giới người được gọi (`贺老师` là nữ → `cô Hạ`); `各位老师` → `các thầy cô`.".to_string());
     }

@@ -884,3 +884,15 @@ fn cap_ghim_chuong_co_cuoi_hoi_thi_nhac() {
     assert!(notes[0].contains("娶"), "{notes:?}");
     assert!(pinned_relation_notes(&pairs, &cast, "裴砚看向梅晚萤。").is_empty());
 }
+
+// ---- Họ hàng cổ đại: 舅舅 → cữu cữu, không cậu (thoi-mo-toi-tay-chau) ----
+
+#[test]
+fn luat_ho_hang_co_dai_nam_trong_muc_xung_ho() {
+    use qt_ai_core::story::GenreSetting;
+    let ancient = addressing_rules_section(GenreSetting::Ancient);
+    assert!(ancient.contains("`舅舅` / `舅父` → `cữu cữu` / `cữu phụ`") && ancient.contains("KHÔNG `cậu`"), "{ancient}");
+    let mixed = addressing_rules_section(GenreSetting::Mixed);
+    assert!(mixed.contains("`舅舅` / `舅父` → `cữu cữu`") && mixed.contains("cảnh cổ đại"), "{mixed}");
+    assert!(!addressing_rules_section(GenreSetting::Modern).contains("`cữu cữu`"));
+}

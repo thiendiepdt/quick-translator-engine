@@ -1715,3 +1715,20 @@ fn boi_canh_theo_chuong_doi_setting_cho_dung_doan() {
     assert_eq!(story.for_chapter("0868").genre.setting, GenreSetting::Modern);
     assert_eq!(story.genre.setting, GenreSetting::Modern, "hồ sơ gốc không đổi");
 }
+
+#[test]
+fn check_truyen_co_dai_bat_ho_hang_dich_kieu_hien_dai() {
+    let dir = make_story_dir(&[("0001", "舅舅来了。\n\n她笑了。")]);
+    let root = dir.path();
+    run_init(root, "qt-ai").unwrap();
+    run_next(root).unwrap();
+    let paths = story_paths(root);
+    fs::write(work_file(&paths, "0001", WorkKind::Draft), "[[1]] Cậu tới rồi.\n\n[[2]] Nàng cười.").unwrap();
+    let result = run_check(root, "0001").unwrap();
+    assert!(!result.pass);
+    assert!(result.violations.iter().any(|v| v.message.contains("Họ hàng cổ đại") && v.message.contains("cữu cữu")), "{:?}", result.violations);
+
+    fs::write(work_file(&paths, "0001", WorkKind::Draft), "[[1]] Cữu cữu tới rồi.\n\n[[2]] Nàng cười.").unwrap();
+    let result = run_check(root, "0001").unwrap();
+    assert!(!result.violations.iter().any(|v| v.message.contains("Họ hàng cổ đại")), "{:?}", result.violations);
+}

@@ -633,6 +633,51 @@ pub fn raw_pair_issues(raw: &[String], translated: &[Option<String>]) -> Vec<Raw
     issues
 }
 
+/// Họ hàng trong truyện cổ đại (bảng "Họ hàng" của base cổ đại): (chữ Hán trong raw, khoá đại diện, từ hiện đại
+/// cấm, cách dịch đúng). Chỉ phía Rust (không nằm trong bộ rule golden với qt-web). Model lúc theo bảng lúc không
+/// (thoi-mo-toi-tay-chau: 舅舅 lúc "cữu cữu" lúc "cậu") vì bảng nằm sâu trong prompt.
+const KINSHIP_RULES: &[(&[&str], &str, &str)] = &[
+    (&["舅舅", "舅父", "阿舅"], "cậu", "`舅舅` / `舅父` → `cữu cữu` / `cữu phụ`"),
+    (&["舅母", "舅妈"], "mợ", "`舅母` / `舅妈` → `cữu mẫu`"),
+    (&["姨母", "姨妈"], "dì", "`姨母` / `姨妈` → `di mẫu`"),
+    (&["婶婶", "婶子", "婶娘"], "thím", "`婶婶` / `婶子` / `婶娘` → `thẩm thẩm` / `thẩm tử` / `thẩm nương`"),
+    (&["姑父", "姑丈", "姨父", "姨丈"], "dượng", "`姑父` / `姑丈` → `cô phụ` / `cô trượng`, `姨父` / `姨丈` → `di phụ` / `di trượng`"),
+];
+
+/// Truyện cổ đại: đoạn raw có danh xưng họ hàng (舅舅…) mà đoạn dịch dùng từ hiện đại (cậu…) — lỗi cứng, vào soát.
+/// Hiện đại / hỗn hợp không xét (cậu, mợ là đúng ở cảnh hiện đại). Glossary của truyện chốt khoá đó bằng chính từ
+/// hiện đại (舅舅 → cậu) thì theo glossary. Trả (đoạn 0-based, thông báo).
+pub fn kinship_issues(
+    raw: &[String],
+    translated: &[Option<String>],
+    setting: GenreSetting,
+    glossary: &crate::story::Glossary,
+) -> Vec<(usize, String)> {
+    if setting != GenreSetting::Ancient {
+        return vec![];
+    }
+    static WORDS: std::sync::OnceLock<Vec<fancy_regex::Regex>> = std::sync::OnceLock::new();
+    let words = WORDS.get_or_init(|| {
+        KINSHIP_RULES
+            .iter()
+            .map(|(_, word, _)| fancy_regex::Regex::new(&format!(r"(?i)(?<!\p{{L}}){word}(?!\p{{L}})")).unwrap())
+            .collect()
+    });
+    let pinned = |keys: &[&str], word: &str| {
+        glossary.values().any(|entries| keys.iter().any(|key| entries.get(*key).is_some_and(|target| target.to_lowercase().contains(word))))
+    };
+    let mut issues = Vec::new();
+    for (index, (source, text)) in raw.iter().zip(translated).enumerate() {
+        let Some(text) = text.as_deref() else { continue };
+        for ((keys, word, right), pattern) in KINSHIP_RULES.iter().zip(words) {
+            if keys.iter().any(|key| source.contains(key)) && pattern.is_match(text).unwrap_or(false) && !pinned(keys, word) {
+                issues.push((index, format!("Họ hàng cổ đại: {right} (bảng Họ hàng), KHÔNG `{word}`")));
+            }
+        }
+    }
+    issues
+}
+
 struct CompiledRule {
     regex: fancy_regex::Regex,
     message: String,
@@ -688,6 +733,41 @@ fn matches(text: &str, rules: &[CompiledRule]) -> Vec<Violation> {
         }
     }
     violations
+}
+
+#[cfg(test)]
+mod kinship_tests {
+    use super::*;
+    use crate::story::GenreSetting;
+
+    fn issues(setting: GenreSetting, raw: &str, out: &str, glossary: &crate::story::Glossary) -> Vec<String> {
+        kinship_issues(&[raw.to_string()], &[Some(out.to_string())], setting, glossary).into_iter().map(|(_, m)| m).collect()
+    }
+
+    #[test]
+    fn co_dai_bat_cau_mo_di_thim_duong_khi_raw_la_ho_hang_han_viet() {
+        let none = crate::story::Glossary::new();
+        let got = issues(GenreSetting::Ancient, "舅舅来了。", "Cậu đến rồi.", &none);
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("cữu cữu") && got[0].contains("cậu"), "{got:?}");
+        assert!(issues(GenreSetting::Ancient, "舅舅来了。", "Cữu cữu đến rồi.", &none).is_empty());
+        assert_eq!(issues(GenreSetting::Ancient, "舅母笑了。", "Mợ cười.", &none).len(), 1);
+        assert_eq!(issues(GenreSetting::Ancient, "姨母说。", "Dì nói.", &none).len(), 1);
+        assert_eq!(issues(GenreSetting::Ancient, "婶婶叹气。", "Thím thở dài.", &none).len(), 1);
+        assert_eq!(issues(GenreSetting::Ancient, "姑父走了。", "Dượng đi rồi.", &none).len(), 1);
+        // Không có chữ họ hàng trong raw đoạn đó: không bắt.
+        assert!(issues(GenreSetting::Ancient, "他来了。", "Cậu ấm tới rồi.", &none).is_empty());
+        // Hiện đại, hỗn hợp: cậu / mợ là đúng (hoặc không biết cảnh).
+        assert!(issues(GenreSetting::Modern, "舅舅来了。", "Cậu đến rồi.", &none).is_empty());
+        assert!(issues(GenreSetting::Mixed, "舅舅来了。", "Cậu đến rồi.", &none).is_empty());
+    }
+
+    #[test]
+    fn glossary_truyen_chot_cau_thi_theo_glossary() {
+        let mut glossary = crate::story::Glossary::new();
+        glossary.entry("common".to_string()).or_default().insert("舅舅".into(), "cậu".into());
+        assert!(issues(GenreSetting::Ancient, "舅舅来了。", "Cậu đến rồi.", &glossary).is_empty());
+    }
 }
 
 #[cfg(test)]

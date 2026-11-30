@@ -30,6 +30,8 @@ static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
 /// Số trần đầu dòng: `12. Tên`, `12、Tên`, `12 Tên`. Yếu hơn `第N章` nên dòng kết thúc bằng dấu câu
 /// (`3 天后，他回来了。` là thân bài) không tính.
 static BARE_PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([0-9０-９]+)\s*(?:[.、．:：~～]\s*|\s+)").unwrap());
+/// Txt tải từ Tấn Giang: `[21]噬人宅（十七）:…` / `【5】 夜雨` — số trong ngoặc vuông đầu dòng là số chương.
+static BRACKET_PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\[【]\s*([0-9０-９]+)\s*[\]】]\s*").unwrap());
 static TAIL_BRACKET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"[\s\-—_·:：]*[（(【\[]\s*([{NUM}]+|[上中下]|完结|大结局|完|终|番外)\s*[)）】\]]\s*$")).unwrap()
 });
@@ -150,8 +152,10 @@ pub fn parse_source_title(line: &str) -> Option<SourceTitle> {
         return None;
     }
     const SENTENCE_END: [char; 10] = ['。', '！', '？', '!', '?', '.', '…', '”', '」', '』'];
-    let numbered =
-        PREFIX.captures(line).or_else(|| BARE_PREFIX.captures(line).filter(|_| !line.ends_with(SENTENCE_END)));
+    let numbered = PREFIX
+        .captures(line)
+        .or_else(|| BRACKET_PREFIX.captures(line))
+        .or_else(|| BARE_PREFIX.captures(line).filter(|_| !line.ends_with(SENTENCE_END)));
     let (number, rest) = match numbered.and_then(|caps| Some((parse_number(&caps[1])?, caps.get(0)?.end()))) {
         Some((number, end)) => (Some(number), &line[end..]),
         None => (None, line),
@@ -364,6 +368,10 @@ static CHAPTER_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(Chương [0-9]+(?:-[0-9]+)?)(?:\s*[:：]\s*|\s*[.,\-–—]\s+|\s+)(.*)$").unwrap()
 });
 static BARE_TILDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([0-9]+)\s*[~～]\s*").unwrap());
+/// Model giữ số chương kiểu Tấn Giang của raw: `[21] Tên` / `【21】Tên`.
+static BRACKET_NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\[【]\s*([0-9]+)\s*[\]】]\s*").unwrap());
+/// Cụm trong ngoặc tròn (đuôi thứ tự của loạt: `(mười bảy)`).
+static PAREN_GROUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(([^()]+)\)").unwrap());
 static AUTHOR_NOTE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\s*[(（【\[][^()（）【】\[\]]*(?:thêm chương|tăng chương|chương thêm|bổ sung chương|nguyệt phiếu|phiếu tháng|phiếu đề cử|đặt mua|minh chủ|cầu phiếu|xin phiếu|\d+\s*chữ)[^()（）【】\[\]]*[)）】\]]\s*$").unwrap()
 });
@@ -374,8 +382,10 @@ static AUTHOR_NOTE: LazyLock<Regex> = LazyLock::new(|| {
 pub fn tidy_chapter_title(line: &str) -> String {
     // `42~ Mở lòng` (raw `42~敞开心扉`, thieu-gia 24 chương): số trần kèm `~` cũng là tiêu đề chương.
     let line = BARE_TILDE.replace(line.trim(), "Chương $1: ").into_owned();
+    // `[21] Tên` (txt Tấn Giang không có 第N章): model lúc viết "Chương 21:", lúc giữ ngoặc của raw.
+    let line = BRACKET_NUMBER.replace(&line, "Chương $1: ").into_owned();
     let Some(caps) = CHAPTER_HEAD.captures(line.trim()) else { return line };
-    let mut name = circled_to_digits(caps[2].trim());
+    let mut name = viet_numbers_in_parens(&circled_to_digits(caps[2].trim()));
     while let Some(note) = AUTHOR_NOTE.find(&name) {
         name.truncate(note.start());
     }
@@ -383,6 +393,50 @@ pub fn tidy_chapter_title(line: &str) -> String {
         "" => caps[1].to_string(),
         name => format!("{}: {name}", &caps[1]),
     }
+}
+
+/// Số đếm viết chữ 1–99 (`mười bảy`, `hai mươi mốt`, `ba mươi tư`, `Hai mươi lăm`); cụm khác → None.
+fn viet_number(text: &str) -> Option<u32> {
+    let unit = |word: &str, after_tens: bool| -> Option<u32> {
+        Some(match word {
+            "một" => 1,
+            "mốt" if after_tens => 1,
+            "hai" => 2,
+            "ba" => 3,
+            "bốn" => 4,
+            "tư" if after_tens => 4,
+            "năm" => 5,
+            "lăm" if after_tens => 5,
+            "sáu" => 6,
+            "bảy" | "bẩy" => 7,
+            "tám" => 8,
+            "chín" => 9,
+            _ => return None,
+        })
+    };
+    let lower = text.trim().to_lowercase();
+    let words: Vec<&str> = lower.split_whitespace().collect();
+    match words.as_slice() {
+        [one] if *one == "mười" => Some(10),
+        [one] => unit(one, false),
+        ["mười", rest] => unit(rest, true).map(|n| 10 + n),
+        [tens, "mươi"] => unit(tens, false).filter(|n| *n >= 2).map(|n| n * 10),
+        [tens, "mươi", rest] => {
+            let tens = unit(tens, false).filter(|n| *n >= 2)?;
+            Some(tens * 10 + unit(rest, true)?)
+        }
+        _ => None,
+    }
+}
+
+/// `(mười bảy)` → `(17)`: đuôi thứ tự của loạt viết chữ — các chương khác của loạt viết số (luật đuôi `(n)`).
+fn viet_numbers_in_parens(text: &str) -> String {
+    PAREN_GROUP
+        .replace_all(text, |caps: &regex::Captures| match viet_number(&caps[1]) {
+            Some(n) => format!("({n})"),
+            None => caps[0].to_string(),
+        })
+        .into_owned()
 }
 
 /// Giá trị một ký tự số khoanh tròn: ①–⑳, ❶–❿, ⓪.
