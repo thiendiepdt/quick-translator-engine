@@ -6,6 +6,7 @@ import { StorySwitcherDialog } from "@/components/story-switcher-dialog";
 import { libraryList, recentSummaries } from "@/lib/api";
 import { filterCards, mergeCandidates, PAGE_SIZE } from "@/lib/switcher";
 import { useStoryStore } from "@/store/story";
+import { stubIntersectionObserver } from "@/test/intersection";
 
 vi.mock("@/lib/api", () => ({
   libraryList: vi.fn(() => Promise.resolve([])),
@@ -74,6 +75,21 @@ describe("StorySwitcherDialog", () => {
     vi.mocked(libraryList).mockResolvedValue(library);
     vi.mocked(recentSummaries).mockResolvedValue([]);
     useStoryStore.setState({ root: "D:\\lib\\truyen-02", sessions: {}, roots: {}, names: {}, progress: {} });
+  });
+
+  it("cuộn gần cuối lưới thì tự nạp khúc tiếp", async () => {
+    const io = stubIntersectionObserver();
+    try {
+      render(<StorySwitcherDialog open onOpenChange={() => undefined} onPick={vi.fn()} />);
+      await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(PAGE_SIZE));
+      io.reach();
+      expect(screen.getAllByRole("listitem")).toHaveLength(2 * PAGE_SIZE);
+      io.reach();
+      expect(screen.getAllByRole("listitem")).toHaveLength(30);
+      expect(io.live()).toHaveLength(0);
+    } finally {
+      io.restore();
+    }
   });
 
   it("hiện 12 thẻ, Xem thêm nạp thêm, tìm lọc, bấm thẻ trả root", async () => {

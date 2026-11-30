@@ -8,6 +8,7 @@ import { openStory } from "@/lib/api";
 import { dockEntries, initials, issuesLabel } from "@/lib/dock";
 import { storySnapshotSchema } from "@/lib/schema";
 import { useStoryStore } from "@/store/story";
+import { stubIntersectionObserver } from "@/test/intersection";
 
 vi.mock("@/lib/api", () => ({
   libraryList: vi.fn(() => Promise.resolve([])),
@@ -224,6 +225,23 @@ describe("StorySidebar", () => {
     await user.click(screen.getByRole("button", { name: /Xem thêm/ }));
     expect(screen.getAllByRole("listitem")).toHaveLength(30);
     expect(screen.queryByRole("button", { name: /Xem thêm/ })).not.toBeInTheDocument();
+  });
+
+  it("danh sách dài: cuộn gần cuối cột thì tự nạp đợt tiếp", () => {
+    const io = stubIntersectionObserver();
+    try {
+      const many = Array.from({ length: 30 }, (_, i) => `D:\\lib\\t${String(i).padStart(2, "0")}`);
+      useStoryStore.setState({ opened: many, sessions: {}, roots: {}, names: {}, progress: {}, root: many[0] });
+      ui();
+      expect(screen.getAllByRole("listitem")).toHaveLength(SIDEBAR_PAGE);
+      io.reach();
+      expect(screen.getAllByRole("listitem")).toHaveLength(SIDEBAR_PAGE * 2);
+      io.reach();
+      expect(screen.getAllByRole("listitem")).toHaveLength(30);
+      expect(io.live()).toHaveLength(0);
+    } finally {
+      io.restore();
+    }
   });
 
   it("Ctrl+K mở dialog chuyển truyện", async () => {

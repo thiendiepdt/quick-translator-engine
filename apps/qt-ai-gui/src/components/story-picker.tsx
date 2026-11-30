@@ -15,7 +15,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { CreateStoryDialog } from "@/components/create-story-dialog";
@@ -44,12 +44,14 @@ import {
   sessionStart,
   sessionStop,
 } from "@/lib/api";
+import { useAutoLoadMore } from "@/hooks/use-auto-load-more";
 import { storyLabel } from "@/hooks/use-session-events";
 import { pathKey, samePath } from "@/lib/paths";
 import { filterByQuery, PAGE_SIZE, storyIssues } from "@/lib/switcher";
 import { clockLabel, engineLabel } from "@/lib/types";
 import type { Progress, RecentSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { savedPickerView, savePickerView } from "@/store/picker-view";
 import { runningRoots, useStoryStore } from "@/store/story";
 
 /** Lỗi bắt đầu phiên mà truyện kế tiếp cũng sẽ gặp y hệt (hết chỗ, thiếu key, thiếu agy) — dừng cả lượt. */
@@ -198,8 +200,10 @@ export function StoryPicker() {
   const applySessionEvent = useStoryStore((s) => s.applySessionEvent);
   const running = useMemo(() => runningRoots({ sessions, roots: sessionRoots }), [sessions, sessionRoots]);
   const isRunning = (root: string) => running.some((r) => samePath(r, root));
+  // Quay lại từ một truyện: lấy lại ô tìm, bộ lọc, số dòng đã nạp, vị trí cuộn và danh sách lần trước.
+  const [restored] = useState(() => savedPickerView(libraryRoot));
   const [summaries, setSummaries] = useState<RecentSummary[]>([]);
-  const [library, setLibrary] = useState<RecentSummary[]>([]);
+  const [library, setLibrary] = useState<RecentSummary[]>(() => restored?.library ?? []);
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [pendingInit, setPendingInit] = useState<string | undefined>();
   /** Folder mở thủ công không phải truyện nhưng chứa truyện con → hỏi đặt làm thư viện thay vì init nhầm. */
@@ -213,12 +217,36 @@ export function StoryPicker() {
   const [batchOpen, setBatchOpen] = useState(false);
   // Truyện được tick trong hộp "Dịch tất cả" (pathKey), đặt lại mỗi lần mở hộp.
   const [picked, setPicked] = useState<string[]>([]);
-  // Thư viện dài: lọc theo tên/folder và vẽ theo khúc PAGE_SIZE dòng để không lag khi hàng trăm truyện.
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  // Thư viện dài: lọc theo tên/folder và vẽ theo khúc PAGE_SIZE dòng để không lag khi hàng trăm truyện; cuộn gần
+  // cuối thì tự nạp khúc tiếp.
+  const [query, setQuery] = useState(restored?.query ?? "");
+  const [limit, setLimit] = useState(restored?.limit ?? PAGE_SIZE);
   /** Chỉ hiện truyện thư viện có chương lỗi / bỏ qua. */
-  const [onlyIssues, setOnlyIssues] = useState(false);
-  const [onlyInApp, setOnlyInApp] = useState(false);
+  const [onlyIssues, setOnlyIssues] = useState(restored?.onlyIssues ?? false);
+  const [onlyInApp, setOnlyInApp] = useState(restored?.onlyInApp ?? false);
+  const scroller = useRef<HTMLElement>(null);
+  /** Vị trí cuộn mới nhất (đọc lúc gỡ màn, khi đó ref của phần tử đã rời). */
+  const scrollTop = useRef(restored?.scrollTop ?? 0);
+  const view = useRef({ query, onlyIssues, onlyInApp, limit, library });
+  useEffect(() => {
+    view.current = { query, onlyIssues, onlyInApp, limit, library };
+  });
+
+  // Rời màn (mở truyện): lưu để quay lại đúng chỗ.
+  useEffect(
+    () => () => {
+      if (libraryRoot) savePickerView({ libraryRoot, ...view.current, scrollTop: scrollTop.current });
+    },
+    [libraryRoot],
+  );
+
+  // Vẽ xong dòng của lần trước thì cuộn về vị trí cũ (một lần, ngay lúc mở màn).
+  const scrollRestored = useRef(!restored);
+  useLayoutEffect(() => {
+    if (scrollRestored.current || !scroller.current || library.length === 0) return;
+    scrollRestored.current = true;
+    scroller.current.scrollTop = scrollTop.current;
+  }, [library.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -454,6 +482,14 @@ export function StoryPicker() {
   const showIssueFilter = issueRows.length > 0 || onlyIssues;
   const showInAppFilter = inAppCount > 0 || onlyInApp;
   const libraryVisible = libraryFiltered.slice(0, limit);
+  const hasMore = libraryFiltered.length > libraryVisible.length;
+  // Cuộn tới gần cuối thì tự nạp khúc tiếp; nút "Xem thêm" vẫn bấm được.
+  const loadMore = useAutoLoadMore<HTMLDivElement>({
+    hasMore,
+    count: libraryVisible.length,
+    onMore: () => setLimit((value) => value + PAGE_SIZE),
+    root: scroller,
+  });
   const showSearch = libraryRows.length > 8;
   // "Dịch tất cả": truyện thư viện còn chương chờ mà chưa có phiên, theo thứ tự danh sách; số bắt đầu được
   // lần này bị chặn bởi chỗ trống dưới giới hạn song song.
@@ -473,7 +509,13 @@ export function StoryPicker() {
     .map((root) => summaries.find((s) => s.root === root) ?? { root, name: null, done: null, total: null });
 
   return (
-    <main className="fine-scrollbar flex h-full items-start justify-center overflow-auto p-8">
+    <main
+      ref={scroller}
+      onScroll={(event) => {
+        scrollTop.current = event.currentTarget.scrollTop;
+      }}
+      className="fine-scrollbar flex h-full items-start justify-center overflow-auto p-8"
+    >
       <div className="w-full max-w-2xl">
         <header className="mb-6">
           <p className="text-xs font-medium tracking-widest text-primary uppercase">VNCVT AI Translator</p>
@@ -650,8 +692,8 @@ export function StoryPicker() {
                     ))}
                   </ul>
                 )}
-                {libraryFiltered.length > libraryVisible.length && (
-                  <div className="mt-2 flex justify-center">
+                {hasMore && (
+                  <div ref={loadMore} className="mt-2 flex justify-center">
                     <Button variant="outline" size="sm" onClick={() => setLimit((v) => v + PAGE_SIZE)}>
                       Xem thêm ({libraryFiltered.length - libraryVisible.length})
                     </Button>

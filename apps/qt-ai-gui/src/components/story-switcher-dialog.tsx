@@ -1,7 +1,8 @@
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { IssueChips } from "@/components/issue-chips";
+import { useAutoLoadMore } from "@/hooks/use-auto-load-more";
 import { SourceChip } from "@/components/source-chip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -58,6 +59,15 @@ export function StorySwitcherDialog({ open, onOpenChange, onPick }: Props) {
   );
   const filtered = useMemo(() => filterCards(cards, query), [cards, query]);
   const visible = filtered.slice(0, limit);
+  const scroller = useRef<HTMLDivElement>(null);
+  // Cuộn gần cuối lưới thì tự nạp khúc tiếp; nút "Xem thêm" vẫn bấm được.
+  const loadMore = useAutoLoadMore<HTMLDivElement>({
+    hasMore: filtered.length > visible.length,
+    count: visible.length,
+    onMore: () => setLimit((value) => value + PAGE_SIZE),
+    root: scroller,
+    active: open,
+  });
 
   return (
     <Dialog
@@ -89,7 +99,7 @@ export function StorySwitcherDialog({ open, onOpenChange, onPick }: Props) {
             className="pl-8"
           />
         </div>
-        <div className="fine-scrollbar max-h-[60vh] overflow-y-auto">
+        <div ref={scroller} className="fine-scrollbar max-h-[60vh] overflow-y-auto">
           {visible.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted-foreground">Không có truyện nào khớp.</p>
           ) : (
@@ -145,7 +155,7 @@ export function StorySwitcherDialog({ open, onOpenChange, onPick }: Props) {
             </ul>
           )}
           {filtered.length > visible.length && (
-            <div className="flex justify-center pt-3">
+            <div ref={loadMore} className="flex justify-center pt-3">
               <Button variant="outline" size="sm" onClick={() => setLimit((v) => v + PAGE_SIZE)}>
                 Xem thêm ({filtered.length - visible.length})
               </Button>

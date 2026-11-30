@@ -3,8 +3,14 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
-// Không bật globals nên RTL không tự cleanup — dọn DOM sau mỗi test để render không rò sang test khác.
-afterEach(cleanup);
+import { resetPickerView } from "@/store/picker-view";
+
+// Không bật globals nên RTL không tự cleanup — dọn DOM sau mỗi test để render không rò sang test khác. Màn chọn
+// truyện lưu trạng thái lúc bị gỡ (chính cleanup gỡ nó) nên xoá SAU cleanup — hai hook riêng thì vitest chạy ngược.
+afterEach(() => {
+  cleanup();
+  resetPickerView();
+});
 
 class ResizeObserverMock implements ResizeObserver {
   observe() {}

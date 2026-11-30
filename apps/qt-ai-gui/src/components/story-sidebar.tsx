@@ -1,8 +1,9 @@
 import { ChevronDown, LayoutGrid, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { StorySwitcherDialog } from "@/components/story-switcher-dialog";
+import { useAutoLoadMore } from "@/hooks/use-auto-load-more";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { openStory as openStoryApi } from "@/lib/api";
@@ -12,7 +13,7 @@ import { clockLabel, stopReasonBrief, stopReasonLabel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useStoryStore } from "@/store/story";
 
-/** Số ô hiện ban đầu; dài hơn thì nút "+N" nạp thêm từng đợt để cột không lag. */
+/** Số ô hiện ban đầu; dài hơn thì cuộn gần cuối cột (hoặc bấm "Xem thêm") nạp thêm từng đợt để cột không lag. */
 export const SIDEBAR_PAGE = 12;
 
 /**
@@ -38,6 +39,14 @@ export function StorySidebar() {
   );
   const visible = entries.slice(0, limit);
   const hidden = entries.length - visible.length;
+  const list = useRef<HTMLDivElement>(null);
+  // Cuộn gần cuối cột thì tự nạp đợt tiếp; nút "Xem thêm" vẫn bấm được.
+  const loadMore = useAutoLoadMore<HTMLDivElement>({
+    hasMore: hidden > 0,
+    count: visible.length,
+    onMore: () => setLimit((value) => value + SIDEBAR_PAGE),
+    root: list,
+  });
 
   const switchTo = useCallback(
     async (target: string) => {
@@ -85,6 +94,7 @@ export function StorySidebar() {
         </Tooltip>
       </div>
       <div
+        ref={list}
         className="fine-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2"
         role="list"
         aria-label="Truyện đã mở trong phiên này"
@@ -224,16 +234,18 @@ export function StorySidebar() {
           );
         })}
         {hidden > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Xem thêm ${hidden} truyện`}
-            onClick={() => setLimit((value) => value + SIDEBAR_PAGE)}
-            className="h-8 shrink-0 text-xs text-muted-foreground"
-          >
-            Xem thêm {hidden}
-            <ChevronDown className="size-3" />
-          </Button>
+          <div ref={loadMore} className="flex shrink-0 justify-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Xem thêm ${hidden} truyện`}
+              onClick={() => setLimit((value) => value + SIDEBAR_PAGE)}
+              className="h-8 w-full text-xs text-muted-foreground"
+            >
+              Xem thêm {hidden}
+              <ChevronDown className="size-3" />
+            </Button>
+          </div>
         )}
       </div>
       <StorySwitcherDialog

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/api";
 import { appConfigSchema } from "@/lib/schema";
 import { useStoryStore } from "@/store/story";
+import { stubIntersectionObserver } from "@/test/intersection";
 
 vi.mock("sonner", () => ({ toast: { message: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api", () => ({
@@ -189,6 +190,70 @@ describe("StoryPicker · Thư viện", () => {
     await user.type(screen.getByLabelText("Tìm truyện trong thư viện"), "t27");
     expect(screen.getAllByText(/^Truyện \d+$/)).toHaveLength(1);
     expect(screen.getByText("Truyện 27")).toBeInTheDocument();
+  });
+
+  it("cuộn gần cuối danh sách thì tự nạp khúc tiếp, không cần bấm Xem thêm", async () => {
+    const io = stubIntersectionObserver();
+    try {
+      useStoryStore.setState({ screen: "picker", config: { ...config, libraryRoot: "D:\\lib", recent: [] } });
+      vi.mocked(libraryList).mockResolvedValue(
+        Array.from({ length: 30 }, (_, i) => ({ root: `D:\\lib\\t${i + 1}`, name: `Truyện ${i + 1}`, done: i, total: 30 })),
+      );
+      render(<StoryPicker />);
+      await screen.findByText("Truyện 1");
+      expect(screen.getAllByText(/^Truyện \d+$/)).toHaveLength(12);
+      io.reach();
+      expect(screen.getAllByText(/^Truyện \d+$/)).toHaveLength(24);
+      io.reach();
+      expect(screen.getAllByText(/^Truyện \d+$/)).toHaveLength(30);
+      expect(io.live()).toHaveLength(0);
+    } finally {
+      io.restore();
+    }
+  });
+
+  it("mở truyện rồi quay lại: giữ ô tìm, số dòng đã nạp, vị trí cuộn; danh sách vẽ ngay từ lần trước", async () => {
+    const user = userEvent.setup();
+    const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    const tops = new WeakMap<Element, number>();
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      configurable: true,
+      get(this: Element) {
+        return tops.get(this) ?? 0;
+      },
+      set(this: Element, value: number) {
+        tops.set(this, value);
+      },
+    });
+    try {
+      useStoryStore.setState({ screen: "picker", config: { ...config, libraryRoot: "D:\\lib", recent: [] } });
+      const rows = Array.from({ length: 30 }, (_, i) => ({ root: `D:\\lib\\t${i + 1}`, name: `Truyện ${i + 1}`, done: i, total: 30 }));
+      vi.mocked(libraryList).mockResolvedValue(rows);
+      const first = render(<StoryPicker />);
+      await screen.findByText("Truyện 1");
+      await user.click(screen.getByRole("button", { name: "Xem thêm (18)" }));
+      const main = screen.getByRole("main");
+      main.scrollTop = 900;
+      fireEvent.scroll(main);
+      first.unmount();
+
+      vi.mocked(libraryList).mockReturnValue(new Promise(() => undefined));
+      render(<StoryPicker />);
+      expect(screen.getAllByText(/^Truyện \d+$/)).toHaveLength(24);
+      expect(screen.getByRole("main").scrollTop).toBe(900);
+      cleanup();
+
+      // Ô tìm cũng giữ.
+      vi.mocked(libraryList).mockResolvedValue(rows);
+      const again = render(<StoryPicker />);
+      await user.type(screen.getByLabelText("Tìm truyện trong thư viện"), "t27");
+      again.unmount();
+      render(<StoryPicker />);
+      expect(screen.getByLabelText("Tìm truyện trong thư viện")).toHaveValue("t27");
+      expect(screen.getAllByText(/^Truyện \d+$/)).toHaveLength(1);
+    } finally {
+      if (scroll) Object.defineProperty(Element.prototype, "scrollTop", scroll);
+    }
   });
 
   it("thẻ truyện có nhãn nguồn: tên extension khớp link, không thì tên miền; ô tìm khớp cả nguồn", async () => {
