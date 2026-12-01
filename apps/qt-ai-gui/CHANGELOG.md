@@ -1,5 +1,9 @@
 # Có gì mới
 
+## Chưa phát hành
+- Động cơ agy tốn ít quota hơn và không còn lỗi "reduce the size of the prompt or conversation history": mỗi lượt agy tự dừng khi đã nạp đủ prompt (thường 2–3 chương) rồi app mở lượt mới, thay vì dồn tới 10 chương vào một hội thoại ngày càng dài.
+- Bước soát của động cơ API chỉ gửi các đoạn bị nêu kèm đoạn liền kề thay vì cả chương; từ điển trong prompt gọn hơn khoảng 1/4.
+
 ## 1.0.36 — 2026-12-01
 <!-- bắt buộc -->
 - Từ bản này, bản cập nhật sửa lỗi nặng có thể được đánh dấu **bắt buộc**. Khi đó app báo lý do rồi tự tải, cài và khởi động lại, không có nút Không; tải lỗi thì chọn Thử lại hoặc Thoát app. Các bản thường vẫn hỏi Có/Không như trước.
