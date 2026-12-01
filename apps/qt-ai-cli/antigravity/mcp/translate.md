@@ -13,8 +13,7 @@ Lặp cho tới khi hết chương hoặc chạm giới hạn chương/phiên (x
    - Nếu báo "DỪNG phiên" (lượt đã nạp đủ prompt): báo một dòng tiến độ rồi kết thúc lượt, không gọi thêm tool nào —
      app tự mở lượt mới dịch tiếp.
 2. Đọc TOÀN BỘ `work/<id>.prompt.md` và làm đúng theo nó: dịch, ghi `work/<id>.draft.md`
-   (giữ nhãn [[n]]), ghi `work/<id>.glossary.json`. Ghi xong KHÔNG đọc lại draft để tự soát — bước 3 soát;
-   đọc lại chỉ nhân đôi chương trong ngữ cảnh.
+   (giữ nhãn [[n]]), ghi `work/<id>.glossary.json`.
 3. `qt_check` với id chương
    - FAIL còn lượt sửa: đọc `work/<id>.review.md`, sửa đúng chỗ trong `work/<id>.draft.md`
      (dịch bổ sung đoạn thiếu / thay cụm vi phạm, KHÔNG viết lại chỗ khác), rồi gọi lại bước 3.
