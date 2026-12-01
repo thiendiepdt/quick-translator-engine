@@ -250,6 +250,22 @@ pub fn labeled_draft(draft: &[String]) -> String {
     format!("{body}\n")
 }
 
+/// Đoạn bị nêu (nhãn 1-based) kèm một đoạn trước / sau, giữ nhãn gốc; chỗ bỏ qua giữa các cụm ghi `…`.
+fn labeled_excerpt(draft: &[String], flagged: &BTreeSet<usize>) -> String {
+    let keep: BTreeSet<usize> =
+        flagged.iter().flat_map(|&label| [label.saturating_sub(1), label, label + 1]).filter(|label| (1..=draft.len()).contains(label)).collect();
+    let mut parts: Vec<String> = Vec::new();
+    let mut previous = 0;
+    for label in keep {
+        if previous != 0 && label != previous + 1 {
+            parts.push("…".to_string());
+        }
+        parts.push(format!("[[{label}]] {}", draft[label - 1]));
+        previous = label;
+    }
+    format!("{}\n", parts.join("\n\n"))
+}
+
 fn write_draft(paths: &StoryPaths, id: &str, draft: &[String]) -> Result<()> {
     write_text(&work_file(paths, id, WorkKind::Draft), &labeled_draft(draft))
 }
@@ -391,7 +407,7 @@ fn issue_label(issue: &str) -> Option<usize> {
     issue.strip_prefix("[[")?.split_once("]]")?.0.parse().ok()
 }
 
-/// Soát tối thiểu theo danh sách vấn đề của check: model đọc cả bản nháp (kèm raw các đoạn bị nêu) và chỉ trả các
+/// Soát tối thiểu theo danh sách vấn đề của check: model đọc các đoạn bị nêu và đoạn liền kề (kèm raw đoạn bị nêu) và chỉ trả các
 /// đoạn có sửa; chỉ ghép đoạn nằm trong danh sách vi phạm, rồi chỉ nhận khi ít vi phạm hơn (đoạn còn chữ Hán xét
 /// trước, rồi mới tới tổng vi phạm rule + tên lệch glossary + âm tiết hỏng).
 /// Model trả GIỮ NGUYÊN (hoặc y hệt bản cũ) nghĩa là đã xét từng vi phạm và thấy đúng ngữ cảnh — lặp thêm chỉ tốn tiền.
@@ -413,18 +429,22 @@ fn review(chapter: &Chapter, round: u32, draft: &mut [String], issues: &[String]
         .iter()
         .filter_map(|label| chapter.paragraphs.get(label - 1).map(|paragraph| format!("[[{label}]] {paragraph}")))
         .collect();
+    // Ghép kết quả chỉ nhận đoạn bị nêu nên chỉ gửi các đoạn đó kèm một đoạn liền kề mỗi bên; không đoạn nào gắn
+    // nhãn thì gửi cả bản như cũ.
+    let excerpt = (!flagged.is_empty()).then(|| labeled_excerpt(draft, &flagged));
     let raw_block = if raw.is_empty() {
         String::new()
     } else {
         format!("Nguyên văn tiếng Trung của các đoạn bị nêu (để đối chiếu, không dịch lại):\n\n{}\n\n", raw.join("\n\n"))
     };
     let user = format!(
-        "Bản dịch dưới đây có các vi phạm được phát hiện tự động (nhãn [[n]] chỉ đoạn):\n\n{names_block}{list}\n\n\
+        "{} có các vi phạm được phát hiện tự động (nhãn [[n]] chỉ đoạn):\n\n{names_block}{list}\n\n\
 Kiểm tra từng vi phạm. Nếu thực sự sai, chỉ thay từ hoặc cụm gây lỗi bằng phương án ngắn nhất. Nếu đúng trong ngữ cảnh, giữ nguyên. \
 Giữ nguyên toàn bộ chữ, thứ tự câu và dấu câu không liên quan. Không chau chuốt, viết lại, thêm từ nối hoặc thêm miêu tả.\n\n\
 {raw_block}---\n\n{}\n---\n\n\
 Chỉ xuất các đoạn đã sửa, mỗi đoạn trọn vẹn và mở đầu bằng nhãn [[n]] của nó; không đoạn nào cần sửa thì xuất GIỮ NGUYÊN.",
-        labeled_draft(draft).trim_end()
+        if excerpt.is_some() { "Các đoạn dưới đây (trích từ bản dịch: đoạn bị nêu kèm một đoạn trước / sau để giữ mạch)" } else { "Bản dịch dưới đây" },
+        excerpt.unwrap_or_else(|| labeled_draft(draft)).trim_end()
     );
     let output = match generate(chapter, ApiStep::Review, &format!("soát lần {round}"), REVIEW_SYSTEM_PROMPT, &user) {
         Ok(output) => output,

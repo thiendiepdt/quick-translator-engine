@@ -207,7 +207,7 @@ fn soat_chi_tra_doan_sua_thi_ghep_vao_draft_va_gui_kem_raw_doan_bi_neu() {
     let user = &calls[1].1;
     assert!(user.contains("Nguyên văn tiếng Trung của các đoạn bị nêu") && user.contains("[[1]] 赵静文抬头看向远方的高塔。"), "{user}");
     assert!(!user.contains("她沉默"), "chỉ gửi raw đoạn bị nêu: {user}");
-    assert!(user.contains(&format!("[[2]] {GOOD_2}")), "vẫn gửi cả bản nháp làm ngữ cảnh: {user}");
+    assert!(user.contains(&format!("[[2]] {GOOD_2}")), "gửi đoạn liền kề làm ngữ cảnh: {user}");
     assert!(user.trim_end().ends_with("xuất GIỮ NGUYÊN."), "{user}");
     let state = load_state(&story_paths(dir.path())).unwrap();
     assert_eq!(state.chapters["0001"].status, ChapterStatus::Done);
@@ -812,4 +812,39 @@ fn hang_doi_rong_thi_finished_ngay_va_lock_chan_phien_thu_hai() {
     let handle = start_api_session(config(dir.path()), FakeModel::new(vec![]), sink).unwrap();
     assert_eq!(handle.join(), StopReason::Finished);
     assert_eq!(labeled_draft(&["a".into(), "b".into()]), "[[1]] a\n\n[[2]] b\n");
+}
+
+/// Soát chỉ gửi đoạn bị nêu kèm một đoạn trước / sau làm mạch văn — không gửi lại cả bản dịch mỗi vòng
+/// (ghép kết quả vốn chỉ nhận đoạn trong danh sách vi phạm).
+#[test]
+fn soat_chi_gui_doan_bi_neu_va_doan_lien_ke_khong_gui_ca_chuong() {
+    common::isolate_base();
+    let dir = tempfile::Builder::new().prefix("qt-ai-api-").tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("raw")).unwrap();
+    let raw = ["一号段落开始了。", "二号段落继续说。", "赵静文抬头看向远方的高塔。", "四号段落又来了。", "五号段落快完了。", "六号段落结束了。"];
+    fs::write(dir.path().join("raw").join("0001.txt"), raw.join("\n\n")).unwrap();
+    qt_ai_core::commands::init::run_init(dir.path(), "qt-ai").unwrap();
+    let viet = [
+        "Đoạn thứ nhất bắt đầu như thế này.",
+        "Đoạn thứ hai vẫn tiếp tục kể chuyện.",
+        BAD_PRONOUN,
+        "Đoạn thứ tư lại tới nữa rồi đây.",
+        "Đoạn thứ năm sắp sửa kết thúc.",
+        "Đoạn thứ sáu kết thúc ở đây.",
+    ];
+    let draft: Vec<String> = viet.iter().enumerate().map(|(i, text)| format!("[[{}]] {text}", i + 1)).collect();
+    let model = FakeModel::new(vec![Ok(draft.join("\n\n")), Ok("[[3]] Hắn ngẩng đầu nhìn về phía tòa tháp cao ở nơi xa.".to_string())]);
+    let (sink, _) = collect();
+    assert_eq!(start_api_session(config(dir.path()), model.clone(), sink).unwrap().join(), StopReason::Finished);
+    let calls = model.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let user = &calls[1].1;
+    for kept in [&draft[1], &draft[2], &draft[3]] {
+        assert!(user.contains(kept.as_str()), "thiếu đoạn liền kề {kept}: {user}");
+    }
+    for dropped in [&draft[0], &draft[4], &draft[5]] {
+        assert!(!user.contains(dropped.as_str()), "không gửi đoạn xa {dropped}: {user}");
+    }
+    let out = fs::read_to_string(dir.path().join("out").join("0001.txt")).unwrap();
+    assert!(out.contains("Hắn ngẩng đầu") && out.contains("Đoạn thứ sáu kết thúc ở đây."), "{out}");
 }
