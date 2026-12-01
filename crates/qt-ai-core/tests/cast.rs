@@ -272,9 +272,9 @@ fn chapter_prompt_liet_ke_nhan_vat_va_cap_hieu_luc_bo_ghi_chu_khoa_cung() {
     assert!(!got.contains("giữ y hệt") && !got.contains("Giữ đúng các cặp này") && got.contains("mặc định giữ"));
     assert!(got.contains("thầy trò, chủ tớ"), "lời dặn nêu cả quan hệ thầy trò, chủ tớ");
     assert!(!got.contains("Cặp cần xét lại"), "chương không có dấu hiệu thân mật → không có khối xét lại");
-    // Nhóm addressing không còn nằm trong JSON từ điển (đã chuyển sang mục Xưng hô).
-    assert!(!got.contains("\"addressing\""));
-    assert!(got.contains("\"贺静昭\": \"Hạ Tĩnh Chiêu\""));
+    // Nhóm addressing không còn nằm trong từ điển (đã chuyển sang mục Xưng hô).
+    assert!(!got.contains("\"addressing\"") && !got.contains("## addressing"));
+    assert!(got.lines().any(|line| line == "贺静昭 → Hạ Tĩnh Chiêu"), "{got}");
 }
 
 #[test]

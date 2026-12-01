@@ -72,3 +72,23 @@ fn chuong_khong_cham_khoa_trung_tu_thuong_thi_khong_co_khoi() {
     assert!(prompt.contains(STRICT));
     assert!(!prompt.contains(AMBIGUOUS));
 }
+
+/// JSON thụt lề tốn ~1/3 khối từ điển cho ngoặc, nháy, thụt đầu dòng (Kiếm Lai: 19,9k → 13,2k ký tự):
+/// mỗi mục một dòng `khoá → target`, chia theo nhóm.
+#[test]
+fn khoi_bat_buoc_moi_muc_mot_dong_theo_nhom_khong_phai_json() {
+    let story = story(json!({
+        "names": { "李定国": "Lý Định Quốc", "赵静文": "Triệu Tĩnh Văn" },
+        "places": { "落霞镇": "Lạc Hà Trấn" },
+        "common": { "魔修": "ma tu" },
+    }));
+    let prompt = build_chapter_prompt(&TranslationGlossary::new(), &story, &Cast::default(), "0001", "李定国和赵静文在落霞镇见到魔修。");
+    let strict = section(&prompt, STRICT).expect("có khối từ điển bắt buộc");
+    for line in ["李定国 → Lý Định Quốc", "赵静文 → Triệu Tĩnh Văn", "落霞镇 → Lạc Hà Trấn", "魔修 → ma tu"] {
+        assert!(strict.lines().any(|l| l == line), "thiếu dòng {line}: {strict}");
+    }
+    assert!(!strict.contains('{') && !strict.contains("\"李定国\""), "{strict}");
+    let names = strict.find("## Tên nhân vật").expect("nhóm tên");
+    let places = strict.find("## Địa danh").expect("nhóm địa danh");
+    assert!(names < strict.find("李定国 →").unwrap() && places < strict.find("落霞镇 →").unwrap(), "{strict}");
+}

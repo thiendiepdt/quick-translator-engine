@@ -306,8 +306,8 @@ pub fn build_chapter_prompt(
         String::new()
     } else {
         format!(
-            "\n# Từ điển riêng của truyện\n\nTừ điển BẮT BUỘC: raw có khoá nào thì bản dịch dùng đúng target đó (chính tả, hoa/thường, trật tự từ); không tự sửa âm kể cả khi cho là sai.\n\n{}\n",
-            json_pretty(&glossary)
+            "\n# Từ điển riêng của truyện\n\nTừ điển BẮT BUỘC: raw có khoá nào thì bản dịch dùng đúng target đó (chính tả, hoa/thường, trật tự từ); không tự sửa âm kể cả khi cho là sai. Mỗi dòng `khoá → target`.\n\n{}",
+            glossary_lines(&glossary)
         )
     };
     let glossary_section = glossary_section + &common_word_section(&ambiguous);
@@ -323,6 +323,34 @@ pub fn build_chapter_prompt(
         crate::cast::chapter_addressing_section(&present, &pairs, &since, &reviews, setting, chapter_id),
         prompt_suffix()
     )
+}
+
+/// Tên nhóm glossary trong prompt; nhóm lạ (người dùng tự thêm) giữ nguyên khoá.
+fn glossary_group_label(group: &str) -> &str {
+    match group {
+        "names" => "Tên nhân vật",
+        "places" => "Địa danh",
+        "items" => "Vật phẩm",
+        "creatures" => "Sinh vật",
+        "skills" => "Công pháp, kỹ năng",
+        "common" => "Thuật ngữ",
+        "signature_phrases" => "Câu cửa miệng",
+        other => other,
+    }
+}
+
+/// Mỗi mục một dòng `khoá → target` dưới tiêu đề nhóm: JSON thụt lề tốn khoảng 1/3 khối cho ngoặc, nháy và thụt
+/// đầu dòng (Kiếm Lai ch.700: 19,9k → 13,2k ký tự) mà model không cần.
+fn glossary_lines(glossary: &TranslationGlossary) -> String {
+    let mut text = String::new();
+    for (group, entries) in glossary.iter().filter(|(_, entries)| !entries.is_empty()) {
+        text.push_str(&format!("## {}\n", glossary_group_label(group)));
+        for (key, target) in entries {
+            text.push_str(&format!("{key} → {target}\n"));
+        }
+        text.push('\n');
+    }
+    text
 }
 
 /// Rút khỏi glossary chương các mục có khoá là từ thường của tiếng Trung (阳光, 努力, 十八 — danh sách IDF của
