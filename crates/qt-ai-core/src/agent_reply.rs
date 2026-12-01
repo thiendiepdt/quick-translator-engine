@@ -54,6 +54,11 @@ fn require_exact_id(root: &Path, id: &str) -> Result<()> {
 }
 
 pub fn next(root: &Path, via: Via) -> Result<Reply> {
+    next_sized(root, via).map(|(reply, _)| reply)
+}
+
+/// Như `next`, kèm số byte của file prompt vừa phát (server MCP đếm prompt đã nạp trong một lượt agy).
+pub fn next_sized(root: &Path, via: Via) -> Result<(Reply, u64)> {
     let result = match run_next_via(root, via) {
         Ok(result) => result,
         // Phiên mới vào lại chương dở chỉ có câu báo này để biết id, thiếu tham số thì model tự rút gọn id rồi kẹt.
@@ -71,7 +76,8 @@ pub fn next(root: &Path, via: Via) -> Result<Reply> {
     if via == Via::Mcp {
         text.push_str(&format!("\nTham số cho qt_check / qt_accept: {}", id_args(&result.chapter_id)));
     }
-    Ok(Reply::ok(text))
+    let bytes = std::fs::metadata(&result.prompt_path).map(|meta| meta.len()).unwrap_or(0);
+    Ok((Reply::ok(text), bytes))
 }
 
 pub fn check(root: &Path, id: &str) -> Result<Reply> {

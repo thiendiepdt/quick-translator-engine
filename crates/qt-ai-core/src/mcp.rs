@@ -45,14 +45,27 @@ fn tools() -> Value {
 }
 
 /// Đọc tới EOF (agy đóng stdin khi thoát), đáp từng request. Notification (không có id) không đáp.
-pub fn serve<R: BufRead, W: Write>(input: R, mut output: W, root: &Path) -> std::io::Result<()> {
+pub fn serve<R: BufRead, W: Write>(input: R, output: W, root: &Path) -> std::io::Result<()> {
+    serve_with_budget(input, output, root, SESSION_PROMPT_BUDGET_BYTES)
+}
+
+/// Một lượt agy giữ nguyên hội thoại: prompt nào agent đọc cũng nằm lại trong ngữ cảnh và đi theo mọi lượt gọi sau.
+/// Đo 2026-12-01 (Ta Mô Phỏng Trường Sinh Lộ, prompt ~95 KB): ngữ cảnh +~40k token mỗi chương, chương thứ 3 của
+/// lượt tốn gấp đôi chương đầu; trần ngữ cảnh model 256k token nên 10 chương / lượt tràn ở chương ~5 (prompt
+/// 170 KB như Kiếm Lai: ~3) — lỗi `INVALID_ARGUMENT … reduce the size of the prompt or conversation history`.
+/// Vượt ngưỡng này thì qt_next bảo agent dừng lượt, app mở lượt mới: ~3 chương prompt 95 KB, 1–2 chương prompt to.
+pub const SESSION_PROMPT_BUDGET_BYTES: u64 = 280_000;
+
+/// Như `serve`, ngưỡng byte prompt của lượt tuỳ chọn (test).
+pub fn serve_with_budget<R: BufRead, W: Write>(input: R, mut output: W, root: &Path, budget: u64) -> std::io::Result<()> {
+    let mut served = Served { budget, ..Served::default() };
     for line in input.lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(message) => handle(&message, root),
+            Ok(message) => handle(&message, root, &mut served),
             Err(_) => Some(error(Value::Null, -32700, "Parse error")),
         };
         if let Some(reply) = reply {
@@ -67,7 +80,15 @@ fn error(id: Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
-fn handle(message: &Value, root: &Path) -> Option<Value> {
+/// Prompt đã phát trong lượt agy này (server sống suốt một lượt).
+#[derive(Debug, Default)]
+struct Served {
+    budget: u64,
+    bytes: u64,
+    chapters: usize,
+}
+
+fn handle(message: &Value, root: &Path, served: &mut Served) -> Option<Value> {
     let id = message.get("id")?.clone();
     let method = message["method"].as_str().unwrap_or_default();
     let params = &message["params"];
@@ -75,7 +96,7 @@ fn handle(message: &Value, root: &Path) -> Option<Value> {
         "initialize" => Ok(initialize(params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),
-        "tools/call" => call_tool(params, root),
+        "tools/call" => call_tool(params, root, served),
         _ => Err((-32601, format!("Method not found: {method}"))),
     };
     Some(match outcome {
@@ -104,12 +125,25 @@ fn text_arg(args: &Value, key: &str) -> Result<String, String> {
 }
 
 /// None = không có tool tên này.
-fn run_tool(name: &str, args: &Value, root: &Path) -> Option<Result<Reply, String>> {
+fn run_tool(name: &str, args: &Value, root: &Path, served: &mut Served) -> Option<Result<Reply, String>> {
     let run = |result: crate::Result<Reply>| result.map_err(|e| e.to_string());
     let id = || text_arg(args, "id");
     Some(match name {
         "qt_status" => run(agent_reply::status(root)),
-        "qt_next" => run(agent_reply::next(root, Via::Mcp)),
+        "qt_next" if served.chapters > 0 && served.bytes >= served.budget => Ok(Reply {
+            code: 0,
+            text: format!(
+                "Lượt agy này đã nạp prompt của {} chương ({} KB) — DỪNG phiên ở đây để ngữ cảnh không phình: không gọi \
+qt_next nữa, báo một dòng tiến độ rồi kết thúc. App tự mở lượt mới để dịch tiếp.",
+                served.chapters,
+                served.bytes / 1024
+            ),
+        }),
+        "qt_next" => run(agent_reply::next_sized(root, Via::Mcp).map(|(reply, bytes)| {
+            served.bytes += bytes;
+            served.chapters += 1;
+            reply
+        })),
         "qt_check" => id().and_then(|id| run(agent_reply::check(root, &id))),
         "qt_accept" => id().and_then(|id| run(agent_reply::accept(root, &id, args["force"].as_bool().unwrap_or(false)))),
         "qt_skip" => id().and_then(|id| text_arg(args, "reason").and_then(|reason| run(agent_reply::skip(root, &id, &reason)))),
@@ -118,10 +152,10 @@ fn run_tool(name: &str, args: &Value, root: &Path) -> Option<Result<Reply, Strin
     })
 }
 
-fn call_tool(params: &Value, root: &Path) -> Result<Value, (i64, String)> {
+fn call_tool(params: &Value, root: &Path, served: &mut Served) -> Result<Value, (i64, String)> {
     let name = params["name"].as_str().unwrap_or_default();
     // Server sống suốt phiên agy: một chương lỗi lạ không được giết cả phiên (CLI cũ chết riêng từng lệnh).
-    let outcome = catch_unwind(AssertUnwindSafe(|| run_tool(name, &params["arguments"], root)))
+    let outcome = catch_unwind(AssertUnwindSafe(|| run_tool(name, &params["arguments"], root, served)))
         .unwrap_or_else(|_| Some(Err("Lỗi nội bộ qt-ai (panic) — xem stderr.".into())))
         .ok_or_else(|| (-32602, format!("Unknown tool: {name}")))?;
     let (text, is_error) = match outcome {

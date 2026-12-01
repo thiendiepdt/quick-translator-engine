@@ -247,3 +247,45 @@ fn next_qua_terminal_van_dan_lenh_check_nhu_cu() {
     let prompt = fs::read_to_string(dir.path().join("work").join("0001.prompt.md")).unwrap();
     assert!(prompt.contains("Chạy: qt-ai check 0001") && !prompt.contains("qt_check"));
 }
+
+/// Một lượt agy giữ cả hội thoại: mỗi prompt đọc vào nằm lại trong ngữ cảnh (đo 2026-12-01: +~40k token mỗi
+/// chương, trần 256k). Server đếm byte prompt đã phát trong lượt; vượt ngưỡng thì qt_next bảo dừng để app mở
+/// lượt mới — chương đầu của lượt luôn được phát.
+#[test]
+fn qt_next_bao_dung_phien_khi_luot_da_nap_du_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("raw")).unwrap();
+    for id in ["0001", "0002", "0003"] {
+        fs::write(root.join("raw").join(format!("{id}.txt")), "第一章\n\n他笑了。").unwrap();
+    }
+    run_init(root, "qt-ai").unwrap();
+    let requests = [
+        call("qt_next", json!({})),
+        call("qt_skip", json!({"id": "0001", "reason": "thử"})),
+        call("qt_next", json!({})),
+    ];
+    let input: String = requests.iter().map(|r| format!("{r}\n")).collect();
+    let mut out = Vec::new();
+    qt_ai_core::mcp::serve_with_budget(input.as_bytes(), &mut out, root, 1).unwrap();
+    let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert!(!is_error(&replies[0]) && text(&replies[0]).contains("0001"), "chương đầu lượt luôn phát: {}", replies[0]);
+    let stop = &replies[2];
+    assert!(!is_error(stop), "dừng vì đủ prompt không phải lỗi: {stop}");
+    assert!(text(stop).contains("DỪNG phiên") && !text(stop).contains("0002"), "{stop}");
+    let state = qt_ai_core::story_fs::load_state(&qt_ai_core::story_fs::story_paths(root)).unwrap();
+    assert_eq!(state.chapters["0002"].status, qt_ai_core::story_fs::ChapterStatus::Queued, "chưa phát chương mới");
+}
+
+#[test]
+fn nguong_mac_dinh_van_phat_nhieu_chuong_ngan_trong_mot_luot() {
+    let dir = story();
+    fs::write(dir.path().join("raw").join("0002.txt"), "第二章\n\n他哭了。").unwrap();
+    run_init(dir.path(), "qt-ai").unwrap();
+    let replies = session(dir.path(), &[
+        call("qt_next", json!({})),
+        call("qt_skip", json!({"id": "0001", "reason": "thử"})),
+        call("qt_next", json!({})),
+    ]);
+    assert!(text(&replies[2]).contains("0002") && !text(&replies[2]).contains("DỪNG phiên"), "{}", replies[2]);
+}
