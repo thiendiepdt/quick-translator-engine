@@ -71,7 +71,9 @@ fn split_chi_rut_bang_tra_han_trong_muc_2_5_6() {
     assert!(got.rules.contains("| bi thê | bi thương |") && got.rules.contains("## 8. Biên tập\n\n| Trung | Việt |\n| --- | --- |\n| 灵石"));
     assert!(got.rules.contains("### Vật phẩm\n\nDùng bảng sau:\n\n_(bảng tra"), "{}", got.rules);
     assert!(!got.rules.contains("| 丹药"), "{}", got.rules);
-    assert_eq!(got.tables.len(), 1);
+    // Một bảng rút (Vật phẩm) + bảng convert chỉ để nhắc lại.
+    let reminders: Vec<bool> = got.tables.iter().map(|table| table.reminder).collect();
+    assert_eq!(reminders, vec![true, false]);
     assert_eq!(chapter_section(&got.tables, "没有关键词"), "");
     let section = chapter_section(&got.tables, "他拿出一块灵石。");
     assert!(section.contains("## Vật phẩm\n| Trung | Việt |\n| --- | --- |\n| 灵石 | linh thạch |\n") && !section.contains("丹药"), "{section}");
@@ -79,4 +81,26 @@ fn split_chi_rut_bang_tra_han_trong_muc_2_5_6() {
     let custom = "Dịch sát nghĩa.\n\n| Trung | Việt |\n| --- | --- |\n| 灵石 | linh thạch |\n";
     assert_eq!(split(custom).rules, custom);
     assert!(split(custom).tables.is_empty());
+}
+
+/// Bảng mẫu chống convert ở lại trong luật (dạy cách viết câu), nhưng luật chỉ đọc một lần đầu lượt agy: A/B
+/// 2026-12-02 bản đọc luật một lần dịch 半点 thành "nửa điểm" ở chương thứ 4 của lượt, bản đọc cả prompt mỗi chương
+/// không. Dòng nào raw có mẫu thì nhắc lại ở phần riêng của chương; dòng mẫu câu nhiều cụm chỉ nhắc khi raw đủ mọi cụm.
+#[test]
+fn dong_chong_convert_raw_co_mau_thi_nhac_lai_o_phan_chuong() {
+    let story = story("ancient");
+    let parts = |source: &str| build_chapter_prompt_parts(&TranslationGlossary::new(), &story, &Cast::default(), "0001", source);
+    let row = "| 半点 (phủ định) | chút nào / mảy may | nửa điểm |";
+    let pattern = "| 还没……半点，反而…… |";
+
+    let got = parts("那里没有半点星光。");
+    assert!(got.rules.contains(row), "bảng đầy đủ vẫn ở luật");
+    let lookup = &got.chapter[got.chapter.find(LOOKUP_HEADING).expect("có mục bảng tra")..];
+    assert!(lookup.contains("## Chống văn convert máy móc (nhắc lại") && lookup.contains(row), "{lookup}");
+    assert!(!lookup.contains(pattern), "mẫu câu thiếu 还没 / 反而 thì không nhắc: {lookup}");
+
+    let got = parts("他还没出半点力，反而先倒下了。");
+    assert!(got.chapter.contains(pattern), "{}", got.chapter);
+    // Không có mẫu nào thì không nhắc gì.
+    assert!(!parts("风吹过。").chapter.contains("Chống văn convert"));
 }

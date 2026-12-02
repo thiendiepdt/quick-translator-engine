@@ -5,7 +5,9 @@
 //! cần đọc luật một lần (`crate::mcp`).
 //!
 //! Không rút: bảng mẫu chống convert (tiêu đề có "convert" — dạy cách thoát cấu trúc câu, ví dụ nào cũng có ích) và
-//! bảng mà cột đầu không phải chữ Hán (bảng "Tránh dùng" khoá bằng tiếng Việt).
+//! bảng mà cột đầu không phải chữ Hán (bảng "Tránh dùng" khoá bằng tiếng Việt). Bảng chống convert vẫn được nhắc lại
+//! ở phần riêng của chương những dòng raw có mẫu: lượt agy chỉ đọc luật một lần, chương thứ 4 của lượt đã quên
+//! 半点 → "chút nào" (A/B 2026-12-02).
 
 use regex::Regex;
 use std::sync::LazyLock;
@@ -27,6 +29,8 @@ pub struct LookupTable {
     /// Dòng tiêu đề bảng + dòng phân cách.
     pub head: [String; 2],
     pub rows: Vec<String>,
+    /// Bảng mẫu chống convert: vẫn nằm nguyên trong luật, mục của chương chỉ nhắc lại dòng raw có đủ mọi cụm Hán.
+    pub reminder: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,10 +44,23 @@ fn first_cell(row: &str) -> &str {
     row.trim_start().strip_prefix('|').and_then(|rest| rest.split('|').next()).unwrap_or_default()
 }
 
-/// Bảng tra: ít nhất 80% dòng dữ liệu có chữ Hán ở ô đầu, và không phải bảng mẫu chống convert.
-fn is_lookup(label: &str, rows: &[&str]) -> bool {
+#[derive(PartialEq)]
+enum Kind {
+    /// Rút khỏi luật, mục của chương giữ dòng raw chạm tới.
+    Lookup,
+    /// Giữ trong luật, mục của chương nhắc lại dòng raw có mẫu.
+    Reminder,
+    Keep,
+}
+
+/// Bảng theo chữ Hán: ít nhất 80% dòng dữ liệu có chữ Hán ở ô đầu. Bảng mẫu chống convert chỉ nhắc lại.
+fn kind(label: &str, rows: &[&str]) -> Kind {
     let han = rows.iter().filter(|row| HAN.is_match(first_cell(row))).count();
-    !rows.is_empty() && han * 5 >= rows.len() * 4 && !label.to_lowercase().contains("convert")
+    match (!rows.is_empty() && han * 5 >= rows.len() * 4, label.to_lowercase().contains("convert")) {
+        (false, _) => Kind::Keep,
+        (true, true) => Kind::Reminder,
+        (true, false) => Kind::Lookup,
+    }
 }
 
 pub fn split(rules: &str) -> SplitRules {
@@ -73,12 +90,16 @@ pub fn split(rules: &str) -> SplitRules {
                 _ => section.to_string(),
             };
             let rows: Vec<&str> = lines[i + 2..table_end].iter().map(|l| l.trim_end()).collect();
-            if is_lookup(&label, &rows) {
+            let kind = kind(&label, &rows);
+            if kind != Kind::Keep {
                 tables.push(LookupTable {
                     label,
                     head: [lines[i].trim_end().to_string(), lines[i + 1].trim_end().to_string()],
                     rows: rows.into_iter().map(str::to_string).collect(),
+                    reminder: kind == Kind::Reminder,
                 });
+            }
+            if kind == Kind::Lookup {
                 out.push_str(PLACEHOLDER);
                 i = table_end;
                 continue;
@@ -109,11 +130,23 @@ fn row_matches(row: &str, source: &str) -> bool {
 pub fn chapter_section(tables: &[LookupTable], source: &str) -> String {
     let mut body = String::new();
     for table in tables {
-        let rows: Vec<&String> = table.rows.iter().filter(|row| row_matches(row, source)).collect();
+        let rows: Vec<&String> = table
+            .rows
+            .iter()
+            .filter(|row| match table.reminder {
+                // Mẫu câu `还没……半点，反而……`: phải đủ mọi cụm, chỉ một cụm thì mẫu không khớp.
+                true => {
+                    let mut keys = HAN.find_iter(first_cell(row)).peekable();
+                    keys.peek().is_some() && keys.all(|key| source.contains(key.as_str()))
+                }
+                false => row_matches(row, source),
+            })
+            .collect();
         if rows.is_empty() {
             continue;
         }
-        body.push_str(&format!("\n## {}\n{}\n{}\n", table.label, table.head[0], table.head[1]));
+        let note = if table.reminder { " (nhắc lại — bảng đầy đủ ở phần luật)" } else { "" };
+        body.push_str(&format!("\n## {}{note}\n{}\n{}\n", table.label, table.head[0], table.head[1]));
         rows.iter().for_each(|row| {
             body.push_str(row);
             body.push('\n');
