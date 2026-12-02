@@ -50,10 +50,12 @@ pub fn serve<R: BufRead, W: Write>(input: R, output: W, root: &Path) -> std::io:
 }
 
 /// Một lượt agy giữ nguyên hội thoại: prompt nào agent đọc cũng nằm lại trong ngữ cảnh và đi theo mọi lượt gọi sau.
-/// Đo 2026-12-01 (Ta Mô Phỏng Trường Sinh Lộ, prompt ~95 KB): ngữ cảnh +~40k token mỗi chương, chương thứ 3 của
-/// lượt tốn gấp đôi chương đầu; trần ngữ cảnh model 256k token nên 10 chương / lượt tràn ở chương ~5 (prompt
-/// 170 KB như Kiếm Lai: ~3) — lỗi `INVALID_ARGUMENT … reduce the size of the prompt or conversation history`.
-/// Vượt ngưỡng này thì qt_next bảo agent dừng lượt, app mở lượt mới: ~3 chương prompt 95 KB, 1–2 chương prompt to.
+/// Đo 2026-12-01/02 (Ta Mô Phỏng Trường Sinh Lộ, raw ~6 KB, prompt ~75–95 KB): ngữ cảnh +~35–40k token mỗi
+/// chương; 10 chương một lượt lên 425k, sát trần 512k của gemini-4-hydrogen (trước đó 256k) — tràn là lỗi
+/// `INVALID_ARGUMENT … reduce the size of the prompt or conversation history`. Lượt mới lại tốn ~15k thinking
+/// khởi động (chương đầu ~12k, chương hai ~8k, sau đó ~2–3k), nên 3–4 chương / lượt là rẻ nhất: cùng 10 chương,
+/// input cache 7.0M thay vì 16.7M, ước tốn ít hơn 18–37% quota. Vượt ngưỡng này thì qt_next bảo agent dừng lượt,
+/// app mở lượt mới: ~3 chương prompt 95 KB, 1–2 chương prompt to.
 pub const SESSION_PROMPT_BUDGET_BYTES: u64 = 280_000;
 
 /// Như `serve`, ngưỡng byte prompt của lượt tuỳ chọn (test).
