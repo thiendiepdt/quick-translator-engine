@@ -98,8 +98,12 @@ pub fn app_config_get(state: State<'_, AppState>) -> CmdResult<AppConfig> {
 }
 
 #[tauri::command]
-pub fn app_config_set(state: State<'_, AppState>, config: AppConfig) -> CmdResult<AppConfig> {
+pub fn app_config_set<R: Runtime>(app: AppHandle<R>, state: State<'_, AppState>, config: AppConfig) -> CmdResult<AppConfig> {
     config.save(&state.config_path)?;
+    // Tắt thu xuống khay thì gỡ icon khay còn lại từ lần ẩn trước.
+    if !config.close_to_tray {
+        crate::tray::remove_tray(&app);
+    }
     *state.config.lock().unwrap() = config.clone();
     Ok(config)
 }

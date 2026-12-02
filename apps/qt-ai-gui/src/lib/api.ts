@@ -336,6 +336,10 @@ export const agyDataClean = () => call("agy_data_clean", undefined, (v) => agyDa
 export const appConfigGet = () => call("app_config_get", undefined, (v) => appConfigSchema.parse(v));
 export const appConfigSet = (config: AppConfig) =>
   call("app_config_set", { config }, (v) => appConfigSchema.parse(v));
+/** Ẩn cửa sổ xuống khay hệ thống (bật "Bấm X thì thu xuống khay"); phiên dịch chạy tiếp. */
+export const hideToTray = () => call("hide_to_tray", undefined, noop);
+/** Menu khay → Thoát (Rust đã hiện cửa sổ lên): giao diện chạy luồng đóng như bấm X. */
+export const onTrayQuit = (handler: () => void) => listen("tray-quit", () => handler());
 export const recentSummaries = () =>
   call("recent_summaries", undefined, (v) => z.array(recentSummarySchema).parse(v));
 export const sessionStart = (root: string, model?: string) =>

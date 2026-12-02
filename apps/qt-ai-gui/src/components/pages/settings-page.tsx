@@ -72,6 +72,35 @@ const NUMERIC = new Set<keyof SettingsForm>([
   "minLengthRatio",
 ]);
 
+/** Ô "Bấm X thì thu xuống khay hệ thống" — lưu ngay vào cấu hình app (không qua nút Lưu của trang). */
+function CloseToTrayToggle() {
+  const config = useStoryStore((s) => s.config);
+  const setConfig = useStoryStore((s) => s.setConfig);
+  if (!config) return null;
+
+  async function toggle(on: boolean) {
+    if (!config) return;
+    try {
+      setConfig(await appConfigSet({ ...config, closeToTray: on }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không lưu được cấu hình");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={config.closeToTray} onChange={(e) => void toggle(e.target.checked)} />
+        Bấm X thì thu xuống khay hệ thống
+      </label>
+      <p className="text-xs text-muted-foreground">
+        Bật: bấm X chỉ ẩn cửa sổ xuống khay (góc phải thanh tác vụ), truyện đang dịch vẫn chạy tiếp; bấm icon ở khay để
+        mở lại, chuột phải → Thoát để tắt hẳn. Tắt: bấm X là tắt hẳn app (đang dịch thì hỏi trước). Mặc định tắt.
+      </p>
+    </div>
+  );
+}
+
 function Card({ id, title, description, children }: { id?: string; title: string; description: string; children: ReactNode }) {
   return (
     <section id={id} className="scroll-mt-4 rounded-lg border bg-card p-5">
@@ -546,6 +575,7 @@ export function SettingsPage() {
                 />
                 <p className="text-xs text-muted-foreground">Cũng đổi được ngay trên thanh tab của trang đọc.</p>
               </div>
+              <CloseToTrayToggle />
             </Card>
             <Card id={SECTION_IDS.library} title="Thư viện" description="Folder cha chứa mọi truyện: Tạo truyện mới ghi vào đây, màn chọn truyện liệt kê con trực tiếp.">
               <div className="flex items-center gap-2">

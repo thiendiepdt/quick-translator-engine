@@ -6,12 +6,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { storyLabel } from "@/hooks/use-session-events";
-import { sessionsStopAll } from "@/lib/api";
+import { hideToTray, onTrayQuit, sessionsStopAll } from "@/lib/api";
 import { pathKey } from "@/lib/paths";
 import { runningRoots, useStoryStore } from "@/store/story";
 
 /**
- * Bấm X khi đang dịch: hỏi trước rồi dừng mọi phiên (giết agy) mới đóng. Trước đây đóng app để agy chạy mồ côi —
+ * Bấm X: bật "Bấm X thì thu xuống khay" thì chỉ ẩn cửa sổ (phiên dịch chạy tiếp). Còn lại — hoặc chọn Thoát ở menu
+ * khay — mà đang dịch thì hỏi trước rồi dừng mọi phiên (giết agy) mới đóng. Trước đây đóng app để agy chạy mồ côi —
  * dịch tiếp, ăn quota, giữ folder truyện không xoá được. App crash thì core child_guard lo (Job Object / PDEATHSIG).
  */
 export function CloseGuard() {
@@ -19,7 +20,7 @@ export function CloseGuard() {
   const [stopping, setStopping] = useState(false);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    const unlisten: (() => void)[] = [];
     let active = true;
     let current: ReturnType<typeof getCurrentWindow>;
     try {
@@ -27,20 +28,35 @@ export function CloseGuard() {
     } catch {
       return; // Không chạy trong Tauri (test, trình duyệt): không có cửa sổ để chặn đóng.
     }
+    const keep = (stop: () => void) => {
+      if (active) unlisten.push(stop);
+      else stop();
+    };
+    /** Thoát hẳn: đang dịch thì mở hộp hỏi, không thì đóng ngay. */
+    const quit = () => {
+      const roots = runningRoots(useStoryStore.getState());
+      if (roots.length === 0) return true;
+      setRunning(roots);
+      return false;
+    };
     void current
       .onCloseRequested((event) => {
-        const roots = runningRoots(useStoryStore.getState());
-        if (roots.length === 0) return;
-        event.preventDefault();
-        setRunning(roots);
+        if (useStoryStore.getState().config?.closeToTray) {
+          event.preventDefault();
+          hideToTray().catch((error: unknown) =>
+            toast.error(error instanceof Error ? error.message : "Không thu xuống khay được"),
+          );
+          return;
+        }
+        if (!quit()) event.preventDefault();
       })
-      .then((stop) => {
-        if (active) unlisten = stop;
-        else stop();
-      });
+      .then(keep);
+    void onTrayQuit(() => {
+      if (quit()) void current.destroy();
+    }).then(keep);
     return () => {
       active = false;
-      unlisten?.();
+      unlisten.forEach((stop) => stop());
     };
   }, []);
 

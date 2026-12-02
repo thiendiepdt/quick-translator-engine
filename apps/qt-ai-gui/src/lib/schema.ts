@@ -457,6 +457,8 @@ export const appConfigSchema = z.object({
   useMcp: z.boolean().default(true),
   /** Mở app thì tự cập nhật extension tải raw (trừ bản xin thêm domain / quyền); mặc định bật. */
   autoUpdateExtensions: z.boolean().default(true),
+  /** Bấm X thì ẩn xuống khay hệ thống (phiên dịch chạy tiếp) thay vì tắt hẳn; mặc định tắt. */
+  closeToTray: z.boolean().default(false),
 });
 
 /** "builtin" = bản cứng trong binary; "file" = người dùng đã sửa ở Cài đặt → Bản mặc định. */

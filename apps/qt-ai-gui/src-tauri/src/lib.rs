@@ -24,6 +24,7 @@ mod ext_cmds;
 mod ext_manage_cmds;
 mod repo_cmds;
 mod ext_webview;
+mod tray;
 
 use app_config::AppConfig;
 use session_registry::SessionRegistry;
@@ -79,20 +80,17 @@ pub fn migrate_legacy_config(config_path: &Path) {
     let _ = std::fs::copy(&legacy, config_path);
 }
 
-/// Webview đang bị ẩn vì cửa sổ thu nhỏ — app chỉ có một cửa sổ.
+/// Webview đang bị ẩn vì cửa sổ thu nhỏ hoặc ẩn xuống khay — app chỉ có một cửa sổ.
 static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
 
-/// Thu nhỏ thì ẩn webview (WebView2 IsVisible=false: ngừng vẽ, ghìm timer JS), mở lại thì hiện. wry bỏ qua WM_SIZE
-/// lúc thu nhỏ nên webview vẫn vẽ chấm nhấp nháy "đang dịch" ~3,7% GPU dù không ai thấy. Phiên dịch chạy phía Rust,
-/// sự kiện tiến độ vẫn tới JS nên mở lên là đúng ngay. Chỉ gọi khi đổi trạng thái — Resized bắn liên tục lúc kéo cỡ.
-fn sync_webview_visibility<R: tauri::Runtime>(window: &tauri::Window<R>) {
-    let minimized = window.is_minimized().unwrap_or(false);
-    if WEBVIEW_HIDDEN.swap(minimized, Ordering::Relaxed) == minimized {
+/// Ẩn/hiện webview của cửa sổ chính (WebView2 IsVisible=false: ngừng vẽ, ghìm timer JS). Chỉ làm khi đổi trạng thái.
+pub(crate) fn set_webviews_visible<R: tauri::Runtime>(window: &tauri::Window<R>, visible: bool) {
+    if WEBVIEW_HIDDEN.swap(!visible, Ordering::Relaxed) == !visible {
         return;
     }
-    let focused = !minimized && window.is_focused().unwrap_or(false);
+    let focused = visible && window.is_focused().unwrap_or(false);
     for webview in window.webviews() {
-        let _ = if minimized { webview.hide() } else { webview.show() };
+        let _ = if visible { webview.show() } else { webview.hide() };
         // WM_SETFOCUS có thể tới lúc webview còn ẩn → bàn phím không vào trang; trả focus sau khi hiện.
         if focused {
             let _ = webview.set_focus();
@@ -100,18 +98,20 @@ fn sync_webview_visibility<R: tauri::Runtime>(window: &tauri::Window<R>) {
     }
 }
 
+/// Thu nhỏ thì ẩn webview, mở lại thì hiện. wry bỏ qua WM_SIZE lúc thu nhỏ nên webview vẫn vẽ chấm nhấp nháy "đang
+/// dịch" ~3,7% GPU dù không ai thấy. Phiên dịch chạy phía Rust, sự kiện tiến độ vẫn tới JS nên mở lên là đúng ngay.
+/// Cửa sổ đang ẩn ở khay cũng tính là ẩn. Resized bắn liên tục lúc kéo cỡ — `set_webviews_visible` bỏ qua khi không đổi.
+fn sync_webview_visibility<R: tauri::Runtime>(window: &tauri::Window<R>) {
+    let hidden = window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(true);
+    set_webviews_visible(window, !hidden);
+}
+
 pub fn run() {
     let builder = tauri::Builder::default();
     // Mở app lần nữa thì đưa cửa sổ đang có lên thay vì chạy bản thứ hai: hai bản cùng ghi config.json, và bản
     // sau bấm Dịch truyện bản trước đang dịch thì vướng khoá phiên. Bản dev bỏ qua để chạy song song bản cài.
     #[cfg(all(desktop, not(debug_assertions)))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-    }));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)));
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -150,6 +150,7 @@ pub fn run() {
             agy_cmds::agy_data_clean,
             agy_cmds::app_config_get,
             agy_cmds::app_config_set,
+            tray::hide_to_tray,
             base_cmds::base_get,
             base_cmds::base_save,
             base_cmds::base_reset,

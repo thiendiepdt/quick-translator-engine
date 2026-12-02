@@ -262,6 +262,7 @@ describe("openStory/closeStory", () => {
       resumeOnQuota: false,
       useMcp: true,
       autoUpdateExtensions: true,
+      closeToTray: false,
     };
     useStoryStore.getState().setConfig(config);
     useStoryStore.getState().openStory(snapshot);

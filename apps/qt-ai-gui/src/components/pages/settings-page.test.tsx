@@ -100,6 +100,17 @@ describe("SettingsPage · Động cơ dịch", () => {
     expect(useStoryStore.getState().config?.readingWidth).toBe("full");
   });
 
+  it("ô Bấm X thì thu xuống khay mặc định tắt, bấm là lưu ngay vào AppConfig", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    const box = screen.getByRole("checkbox", { name: "Bấm X thì thu xuống khay hệ thống" });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(appConfigSet).toHaveBeenCalledWith(expect.objectContaining({ closeToTray: true })));
+    expect(useStoryStore.getState().config?.closeToTray).toBe(true);
+    expect(box).toBeChecked();
+  });
+
   it("footer Lưu nằm ngoài khung cuộn, luôn hiện; nút mờ khi chưa sửa, sửa thì sáng, Hoàn tác trả giá trị cũ", async () => {
     const user = userEvent.setup();
     render(<SettingsPage />);

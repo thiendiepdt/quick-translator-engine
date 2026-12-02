@@ -113,6 +113,8 @@ pub struct AppConfig {
     /// Mở app thì tự cập nhật extension tải raw (cài từ kho / link) lên bản mới, trừ bản xin thêm domain / quyền.
     /// Mặc định bật; config cũ chưa có khoá này cũng là bật.
     pub auto_update_extensions: bool,
+    /// Bấm X thì ẩn xuống khay hệ thống (phiên dịch chạy tiếp) thay vì tắt hẳn. Mặc định tắt — X là tắt hẳn như cũ.
+    pub close_to_tray: bool,
 }
 
 /// Số phiên agy tối đa mỗi lần Bắt đầu. 500 phiên × 10 chương/phiên ≈ 5.000 chương — đủ cho truyện dài nhất
@@ -140,6 +142,7 @@ impl Default for AppConfig {
             resume_on_quota: false,
             use_mcp: true,
             auto_update_extensions: true,
+            close_to_tray: false,
         }
     }
 }
@@ -197,6 +200,16 @@ mod tests {
         std::fs::write(&path, r#"{"useMcp":false,"autoUpdateExtensions":false}"#).unwrap();
         assert!(!AppConfig::load(&path).use_mcp);
         assert!(!AppConfig::load(&path).auto_update_extensions);
+    }
+
+    #[test]
+    fn config_cu_chua_co_close_to_tray_thi_bam_x_la_tat_han() {
+        let old: AppConfig = serde_json::from_str(r#"{"agyPath":null,"model":null,"maxSessions":500,"recent":[]}"#).unwrap();
+        assert!(!old.close_to_tray);
+        assert!(!AppConfig::default().close_to_tray);
+        let on: AppConfig = serde_json::from_str(r#"{"closeToTray":true}"#).unwrap();
+        assert!(on.close_to_tray);
+        assert_eq!(serde_json::to_value(&on).unwrap()["closeToTray"], true);
     }
 
     #[test]
