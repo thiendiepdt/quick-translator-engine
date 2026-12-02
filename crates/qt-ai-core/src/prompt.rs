@@ -248,10 +248,18 @@ pub fn build_system_prompt(
     format!("{base}{story_context}{glossary_section}{style_section}{}", prompt_suffix())
 }
 
+/// Prompt chương tách đôi: `rules` (luật — y hệt giữa các chương của một truyện) + `chapter` (phần riêng của
+/// chương). Prompt đầy đủ = `rules` + `chapter`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChapterPrompt {
+    pub rules: String,
+    pub chapter: String,
+}
+
 /// Prompt dịch một chương của qt-ai, xếp phần TĨNH trước phần ĐỘNG để đoạn đầu giống hệt nhau giữa các
 /// chương của một truyện (nhà cung cấp cache được): base + thông tin truyện + style + luật xưng hô, rồi mới
-/// tới từ điển lọc theo chương, thành ngữ có trong chương (bảng thành ngữ, `idioms`), nhân vật có mặt và cặp xưng
-/// hô hiệu lực (theo mốc trong cast.json), cuối cùng
+/// tới từ điển lọc theo chương, thành ngữ có trong chương (bảng thành ngữ, `idioms`), bảng tra của luật lọc theo
+/// chương (`lookup_tables`), nhân vật có mặt và cặp xưng hô hiệu lực (theo mốc trong cast.json), cuối cùng
 /// là suffix. `build_system_prompt` (port web) không đổi: gọi nó với từ điển rỗng để lấy phần tĩnh.
 pub fn build_chapter_prompt(
     workspace: &TranslationGlossary,
@@ -260,6 +268,18 @@ pub fn build_chapter_prompt(
     chapter_id: &str,
     source_text: &str,
 ) -> String {
+    let parts = build_chapter_prompt_parts(workspace, story, cast, chapter_id, source_text);
+    parts.rules + &parts.chapter
+}
+
+/// Như `build_chapter_prompt`, tách luật và phần riêng của chương.
+pub fn build_chapter_prompt_parts(
+    workspace: &TranslationGlossary,
+    story: &StoryConfig,
+    cast: &crate::cast::Cast,
+    chapter_id: &str,
+    source_text: &str,
+) -> ChapterPrompt {
     let mut merged = merge_story_glossary(workspace, Some(story));
     let empty = StringMap::new();
     // Bí danh trong bảng nhân vật: raw có 朱微娖 thì 朱媺娖 tính là có mặt (cặp, mốc, giới áp luôn).
@@ -317,12 +337,16 @@ pub fn build_chapter_prompt(
     let fixed = build_system_prompt(&TranslationGlossary::new(), Some(&bare), Some(source_text));
     let fixed = apply_scene_speech(&fixed, &story.genre);
     let fixed = fixed.strip_suffix(prompt_suffix()).unwrap_or(&fixed);
-    format!(
-        "{fixed}{}{glossary_section}{idiom_section}{}{alias_section}{}",
-        crate::cast::addressing_rules_section(setting),
-        crate::cast::chapter_addressing_section(&present, &pairs, &since, &reviews, setting, chapter_id),
-        prompt_suffix()
-    )
+    let split = crate::lookup_tables::split(fixed);
+    ChapterPrompt {
+        rules: format!("{}{}", split.rules, crate::cast::addressing_rules_section(setting)),
+        chapter: format!(
+            "{glossary_section}{idiom_section}{}{}{alias_section}{}",
+            crate::lookup_tables::chapter_section(&split.tables, source_text),
+            crate::cast::chapter_addressing_section(&present, &pairs, &since, &reviews, setting, chapter_id),
+            prompt_suffix()
+        ),
+    }
 }
 
 /// Tên nhóm glossary trong prompt; nhóm lạ (người dùng tự thêm) giữ nguyên khoá.

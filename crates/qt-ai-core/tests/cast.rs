@@ -191,8 +191,9 @@ fn chapter_prompt_khong_cast_khong_tu_dien_thi_chi_them_luat_xung_ho_truoc_suffi
     let source = "许浪醒了。";
     let plain = build_system_prompt(&TranslationGlossary::new(), Some(&story), Some(source));
     let got = build_chapter_prompt(&TranslationGlossary::new(), &story, &Cast::default(), "0001", source);
-    let head = plain.strip_suffix(prompt_suffix()).unwrap();
-    assert!(got.starts_with(head) && got.ends_with(prompt_suffix()));
+    // Đầu prompt chương = base của web đã rút bảng tra theo chữ Hán (xem tests/lookup_tables.rs).
+    let head = qt_ai_core::lookup_tables::split(plain.strip_suffix(prompt_suffix()).unwrap()).rules;
+    assert!(got.starts_with(&head) && got.ends_with(prompt_suffix()));
     let section = &got[head.len()..got.len() - prompt_suffix().len()];
     assert!(section.starts_with("\n# Xưng hô\n"), "{section}");
     assert!(section.contains("Danh xưng làm đại từ") && section.contains("Em đừng dọa chị được không"));
