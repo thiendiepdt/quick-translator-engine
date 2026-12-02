@@ -1,5 +1,8 @@
 # Có gì mới
 
+## Chưa phát hành
+- Cài đặt → Giao diện có ô **Bấm X thì thu xuống khay hệ thống**. Mặc định tắt: bấm X vẫn tắt hẳn app như trước. Bật thì bấm X chỉ ẩn cửa sổ xuống khay ở góc phải thanh tác vụ, truyện đang dịch vẫn chạy tiếp; bấm icon ở khay để mở lại, chuột phải vào icon → **Thoát** để tắt hẳn (đang dịch thì app hỏi **Dừng và đóng** như khi bấm X). Mở app lần nữa lúc đang ẩn ở khay thì cửa sổ cũ hiện lên. Icon khay chỉ có từ lần ẩn đầu tiên và mất đi khi tắt ô này.
+
 ## 1.0.37 — 2026-12-02
 - Động cơ agy tốn ít quota hơn hẳn (ước chỉ còn khoảng một nửa so với bản trước), chất lượng và xưng hô giữ nguyên, hết lỗi "reduce the size of the prompt or conversation history": luật dịch chỉ đọc một lần mỗi lượt agy, chương đạt được chốt và nhận chương kế ngay trong một bước, mỗi lượt dịch tối đa 4 chương rồi app tự mở lượt mới.
 - Prompt gọn hơn ở cả hai động cơ: bảng tra thuật ngữ trong luật (cảnh giới, vật phẩm, cung đình, lóng mạng…) chỉ giữ dòng chương dùng tới, từ điển gọn hơn khoảng 1/4; bước soát của động cơ API chỉ gửi các đoạn bị nêu kèm đoạn liền kề thay vì cả chương.
