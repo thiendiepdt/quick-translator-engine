@@ -21,13 +21,13 @@ fn tools() -> Value {
          "description": "Bảng tiến độ của truyện; dòng cuối ghi số chương tối đa mỗi phiên. Gọi đầu phiên và khi hết hàng đợi.",
          "inputSchema": none},
         {"name": "qt_next",
-         "description": "Phát chương kế tiếp: trả id chương và đường dẫn work/<id>.prompt.md cần đọc để dịch. Báo lỗi khi còn chương dịch dở chưa chốt hoặc hết hàng đợi.",
+         "description": "Phát chương kế tiếp: chương đầu lượt trả đường dẫn work/<id>.prompt.md cần đọc toàn bộ; chương sau trong lượt gửi kèm phần riêng của chương (luật đã đọc). Báo lỗi khi còn chương dịch dở chưa chốt hoặc hết hàng đợi.",
          "inputSchema": none},
         {"name": "qt_check",
-         "description": "Kiểm tra bản dịch work/<id>.draft.md. PASS thì gọi qt_accept; FAIL thì sửa theo work/<id>.review.md rồi gọi lại.",
+         "description": "Kiểm tra bản dịch work/<id>.draft.md. PASS thì tự chốt (ghi out/, gộp glossary) và phát luôn chương kế như qt_next; FAIL thì sửa theo work/<id>.review.md rồi gọi lại.",
          "inputSchema": {"type": "object", "properties": {"id": id}, "required": ["id"]}},
         {"name": "qt_accept",
-         "description": "Chốt chương đã PASS: ghi out/, gộp glossary. Không tự đặt force — force là quyết định của người dùng.",
+         "description": "Chốt chương ép buộc (force) khi người dùng bảo — qt_check đã tự chốt chương PASS nên không cần gọi sau PASS.",
          "inputSchema": {"type": "object", "properties": {
              "id": id,
              "force": {"type": "boolean", "description": "Chốt dù check chưa PASS — chỉ khi người dùng bảo."}
@@ -88,6 +88,39 @@ struct Served {
     budget: u64,
     bytes: u64,
     chapters: usize,
+    /// Khoá phần luật agent đã đọc trong lượt (chương đầu lượt đọc cả file prompt).
+    rules: Option<u64>,
+}
+
+/// Phát chương kế cho lượt agy: đủ ngưỡng prompt thì bảo dừng; luật đã đọc thì chỉ phát phần riêng của chương.
+fn serve_next(root: &Path, served: &mut Served) -> crate::Result<Reply> {
+    if served.chapters > 0 && served.bytes >= served.budget {
+        return Ok(Reply {
+            code: 0,
+            text: format!(
+                "Lượt agy này đã nạp prompt của {} chương ({} KB) — DỪNG phiên ở đây để ngữ cảnh không phình: không gọi \
+qt_next nữa, báo một dòng tiến độ rồi kết thúc. App tự mở lượt mới để dịch tiếp.",
+                served.chapters,
+                served.bytes / 1024
+            ),
+        });
+    }
+    let (reply, delivered) = agent_reply::next_in_run(root, Via::Mcp, served.rules)?;
+    served.bytes += delivered.bytes;
+    served.chapters += 1;
+    served.rules = Some(delivered.rules_key);
+    Ok(reply)
+}
+
+/// qt_check: FAIL thì trả để agent sửa; PASS thì đã chốt luôn (`check_and_accept`), quá số vòng thì chương đã thành
+/// error — cả hai trường hợp phát luôn chương kế, bớt hai lượt gọi model (accept, next) mỗi chương.
+fn check_then_next(root: &Path, id: &str, served: &mut Served) -> crate::Result<Reply> {
+    let checked = agent_reply::check_and_accept(root, id)?;
+    if checked.code == 1 {
+        return Ok(checked);
+    }
+    let next = serve_next(root, served).map(|reply| reply.text).unwrap_or_else(|error| error.to_string());
+    Ok(Reply { code: 0, text: format!("{}\n\n{next}", checked.text) })
 }
 
 fn handle(message: &Value, root: &Path, served: &mut Served) -> Option<Value> {
@@ -132,21 +165,8 @@ fn run_tool(name: &str, args: &Value, root: &Path, served: &mut Served) -> Optio
     let id = || text_arg(args, "id");
     Some(match name {
         "qt_status" => run(agent_reply::status(root)),
-        "qt_next" if served.chapters > 0 && served.bytes >= served.budget => Ok(Reply {
-            code: 0,
-            text: format!(
-                "Lượt agy này đã nạp prompt của {} chương ({} KB) — DỪNG phiên ở đây để ngữ cảnh không phình: không gọi \
-qt_next nữa, báo một dòng tiến độ rồi kết thúc. App tự mở lượt mới để dịch tiếp.",
-                served.chapters,
-                served.bytes / 1024
-            ),
-        }),
-        "qt_next" => run(agent_reply::next_sized(root, Via::Mcp).map(|(reply, bytes)| {
-            served.bytes += bytes;
-            served.chapters += 1;
-            reply
-        })),
-        "qt_check" => id().and_then(|id| run(agent_reply::check(root, &id))),
+        "qt_next" => run(serve_next(root, served)),
+        "qt_check" => id().and_then(|id| run(check_then_next(root, &id, served))),
         "qt_accept" => id().and_then(|id| run(agent_reply::accept(root, &id, args["force"].as_bool().unwrap_or(false)))),
         "qt_skip" => id().and_then(|id| text_arg(args, "reason").and_then(|reason| run(agent_reply::skip(root, &id, &reason)))),
         "qt_retry" => id().and_then(|id| run(agent_reply::retry(root, &id))),

@@ -1,6 +1,6 @@
 use crate::error::{CoreError, Result};
 use crate::paragraphs::{labeled_source_payload, paragraphs_of};
-use crate::prompt::build_chapter_prompt;
+use crate::prompt::build_chapter_prompt_parts;
 use crate::story::{natural_chapter_compare, StoryConfig};
 use crate::story_fs::{
     load_state, load_story_config, read_raw_chapter, resolve_root, save_state, story_paths, work_file,
@@ -12,6 +12,22 @@ use std::path::{Path, PathBuf};
 pub struct NextResult {
     pub chapter_id: String,
     pub prompt_path: PathBuf,
+    /// Khoá của phần luật (y hệt giữa các chương cùng truyện, cùng thể loại): server MCP so khoá để biết agent đã
+    /// đọc luật này trong lượt agy chưa.
+    pub rules_key: u64,
+    /// Phần riêng của chương — từ dòng `chapter_line` của file prompt tới hết: từ điển, bảng tra, nhân vật của
+    /// chương, raw đánh nhãn, việc của agent.
+    pub chapter_text: String,
+    /// Dòng (đếm từ 1) bắt đầu phần riêng của chương trong file prompt.
+    pub chapter_line: usize,
+}
+
+/// File prompt vừa ghi.
+struct PromptFile {
+    path: PathBuf,
+    rules_key: u64,
+    chapter_text: String,
+    chapter_line: usize,
 }
 
 /// Agent gọi `next` bằng đường nào — quyết định dòng cuối prompt dặn gọi check ra sao.
@@ -52,29 +68,46 @@ fn agent_instructions(id: &str, unpaired: &[(String, String)], hints: &str, via:
         r#"   Chỉ ghi {"entries": []} khi không có cả tên mới lẫn cặp xưng hô mới."#.to_string(),
         match via {
             Via::Shell => format!("4. Chạy: qt-ai check {id} (xem AGENTS.md để biết lệnh đầy đủ)."),
-            Via::Mcp => format!("4. Gọi tool qt_check với id \"{id}\" (không chạy lệnh terminal)."),
+            Via::Mcp => format!("4. Gọi tool qt_check với id \"{id}\" (không chạy lệnh terminal): PASS thì nó tự chốt và phát luôn chương kế."),
         },
     ]);
     lines.join("\n")
 }
 
-/// Sinh + ghi work/<id>.prompt.md; trả về đường dẫn đã ghi.
-fn write_prompt_file(paths: &StoryPaths, story: &StoryConfig, id: &str, via: Via) -> Result<PathBuf> {
+/// Sinh + ghi work/<id>.prompt.md (luật rồi phần riêng của chương).
+fn write_prompt_file(paths: &StoryPaths, story: &StoryConfig, id: &str, via: Via) -> Result<PromptFile> {
     let story = &story.for_chapter(id);
     let source = read_raw_chapter(paths, id)?;
     let base_glossary = crate::base::BaseStore::from_env().glossary(story.genre.setting);
     let cast = crate::cast::load_cast(paths);
-    let system = build_chapter_prompt(&base_glossary, story, &cast, id, &source);
-    let system = crate::prompt::with_chapter_note(system, &crate::titles::title_hint_for(paths, &source));
+    let parts = build_chapter_prompt_parts(&base_glossary, story, &cast, id, &source);
+    let chapter = crate::prompt::with_chapter_note(parts.chapter, &crate::titles::title_hint_for(paths, &source));
     let unpaired = crate::prompt::chapter_unpaired(&base_glossary, story, &cast, id, &source);
     let payload = labeled_source_payload(&paragraphs_of(&source));
     // Gợi ý thuật ngữ lặp nhiều chương chưa có mục (规培, 玉简…) nối sau dòng nhân vật chưa có cặp.
     let hints = crate::term_hints::hint_line(paths, story, &source);
-    let prompt = format!("{system}\n\n---\n\n{payload}\n\n---\n\n{}\n", agent_instructions(id, &unpaired, &hints, via));
+    let chapter_text = format!("{chapter}\n\n---\n\n{payload}\n\n---\n\n{}\n", agent_instructions(id, &unpaired, &hints, via));
     let prompt_path = work_file(paths, id, WorkKind::Prompt);
     // Atomic + ép xuống đĩa: chương chỉ sang translating khi prompt đã đọc được (xem `run_next`).
-    write_atomic(&prompt_path, &prompt)?;
-    Ok(prompt_path)
+    write_atomic(&prompt_path, &format!("{}{chapter_text}", parts.rules))?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&parts.rules, &mut hasher);
+    Ok(PromptFile {
+        path: prompt_path,
+        rules_key: std::hash::Hasher::finish(&hasher),
+        chapter_line: parts.rules.matches('\n').count() + 1,
+        chapter_text,
+    })
+}
+
+fn issued(chapter_id: String, file: PromptFile) -> NextResult {
+    NextResult {
+        chapter_id,
+        prompt_path: file.path,
+        rules_key: file.rules_key,
+        chapter_text: file.chapter_text,
+        chapter_line: file.chapter_line,
+    }
 }
 
 pub fn run_next(root: &Path) -> Result<NextResult> {
@@ -96,8 +129,8 @@ pub fn run_next_via(root: &Path, via: Via) -> Result<NextResult> {
         // Phiên trước chết mất work/*.prompt.md của chương đang translating → phát lại đúng chương đó,
         // không đụng reviewRound/status.
         if let Some(lost) = pending.iter().find(|id| !work_file(&paths, id, WorkKind::Prompt).exists()) {
-            let prompt_path = write_prompt_file(&paths, &story, lost, via)?;
-            return Ok(NextResult { chapter_id: lost.clone(), prompt_path });
+            let file = write_prompt_file(&paths, &story, lost, via)?;
+            return Ok(issued(lost.clone(), file));
         }
         return Err(CoreError::InvalidState(format!(
             "Chương {} đang translating chưa chốt — chạy check/accept/skip trước khi lấy chương mới.",
@@ -118,8 +151,8 @@ pub fn run_next_via(root: &Path, via: Via) -> Result<NextResult> {
         ));
     };
 
-    let prompt_path = write_prompt_file(&paths, &story, &next_id, via)?;
+    let file = write_prompt_file(&paths, &story, &next_id, via)?;
     state.chapters.insert(next_id.clone(), ChapterState::fresh(ChapterStatus::Translating));
     save_state(&paths, &state)?;
-    Ok(NextResult { chapter_id: next_id, prompt_path })
+    Ok(issued(next_id, file))
 }

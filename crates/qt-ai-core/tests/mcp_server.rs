@@ -95,11 +95,9 @@ fn vong_dich_next_check_accept_status_qua_tool_khong_can_terminal() {
         "[[1]] Triệu Tĩnh Văn ngẩng đầu nhìn về phía tòa tháp cao nơi xa.\n\n[[2]] Nàng im lặng hồi lâu không nói lời nào.",
     )
     .unwrap();
+    // PASS thì qt_check chốt luôn (xem pass_thi_qt_check_tu_chot_va_phat_luon_chuong_ke_kem_phan_rieng).
     let pass = one(root, call("qt_check", json!({"id": "0001"})));
-    assert!(!is_error(&pass) && text(&pass).contains("PASS"), "{pass}");
-
-    let accept = one(root, call("qt_accept", json!({"id": "0001"})));
-    assert!(!is_error(&accept) && text(&accept).contains("Đã chốt"), "{accept}");
+    assert!(!is_error(&pass) && text(&pass).contains("PASS") && text(&pass).contains("Đã chốt"), "{pass}");
     assert!(root.join("out").join("0001.txt").exists());
 
     assert!(text(&one(root, call("qt_status", json!({})))).contains("done: 1"));
@@ -195,7 +193,7 @@ fn next_khi_con_chuong_dich_do_dua_san_tham_so_id_nguyen_van() {
     let next = one(dir.path(), call("qt_next", json!({})));
     assert!(is_error(&next), "{next}");
     assert!(text(&next).contains("đang translating chưa chốt"), "{next}");
-    assert!(text(&next).contains(&format!("Tham số cho qt_check / qt_accept: {ID_DICH_DO}")), "{next}");
+    assert!(text(&next).contains(&format!("Tham số cho qt_check: {ID_DICH_DO}")), "{next}");
 }
 
 #[test]
@@ -288,4 +286,132 @@ fn nguong_mac_dinh_van_phat_nhieu_chuong_ngan_trong_mot_luot() {
         call("qt_next", json!({})),
     ]);
     assert!(text(&replies[2]).contains("0002") && !text(&replies[2]).contains("DỪNG phiên"), "{}", replies[2]);
+}
+
+const RAW: &str = "赵静文抬头看向远方的高塔。\n\n她沉默了很久没有说话。";
+const DRAFT: &str = "[[1]] Triệu Tĩnh Văn ngẩng đầu nhìn về phía tòa tháp cao nơi xa.\n\n[[2]] Nàng im lặng hồi lâu không nói lời nào.";
+
+/// Truyện nhiều chương cùng raw, bản dịch PASS ghi sẵn cho từng chương (server chạy một lượt không chen ghi file được).
+fn story_chapters(ids: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("raw")).unwrap();
+    for id in ids {
+        fs::write(root.join("raw").join(format!("{id}.txt")), RAW).unwrap();
+    }
+    run_init(root, "qt-ai").unwrap();
+    fs::create_dir_all(root.join("work")).unwrap();
+    for id in ids {
+        fs::write(root.join("work").join(format!("{id}.draft.md")), DRAFT).unwrap();
+    }
+    dir
+}
+
+fn status_of(root: &Path, id: &str) -> qt_ai_core::story_fs::ChapterStatus {
+    qt_ai_core::story_fs::load_state(&qt_ai_core::story_fs::story_paths(root)).unwrap().chapters[id].status
+}
+
+/// Agent nào cũng accept ngay sau PASS rồi gọi next: gộp vào qt_check bớt hai lượt gọi model mỗi chương (mỗi lượt
+/// gửi lại cả ngữ cảnh). Chương sau trong cùng lượt agy chỉ nhận phần riêng của chương, gửi kèm luôn — luật dịch
+/// agent đã đọc ở chương đầu lượt, không nạp lại vào ngữ cảnh.
+#[test]
+fn pass_thi_qt_check_tu_chot_va_phat_luon_chuong_ke_kem_phan_rieng() {
+    let dir = story_chapters(&["0001", "0002"]);
+    let root = dir.path();
+    let replies = session(root, &[
+        call("qt_next", json!({})),
+        call("qt_check", json!({"id": "0001"})),
+        call("qt_check", json!({"id": "0002"})),
+    ]);
+    assert!(text(&replies[0]).contains("Chương 0001 → đọc prompt tại:"), "chương đầu lượt đọc cả file: {}", replies[0]);
+
+    let first = &replies[1];
+    assert!(!is_error(first), "{first}");
+    assert!(text(first).contains("0001 PASS") && text(first).contains("Đã chốt"), "{first}");
+    assert!(root.join("out").join("0001.txt").exists());
+    let inline = text(first);
+    assert!(inline.contains("Chương 0002") && inline.contains(r#"{"id":"0002"}"#), "{inline}");
+    assert!(inline.contains("KHÔNG đọc lại file prompt") && inline.contains("她沉默了很久没有说话"), "{inline}");
+    assert!(inline.contains("# Việc của agent sau khi dịch xong") && inline.contains("work/0002.draft.md"), "{inline}");
+    assert!(!inline.contains("# Quy tắc dịch thuật") && !inline.contains("đọc prompt tại"), "luật không gửi lại: {inline}");
+
+    let last = &replies[2];
+    assert!(!is_error(last) && text(last).contains("0002 PASS") && text(last).contains("Không còn chương"), "{last}");
+    assert_eq!(status_of(root, "0002"), qt_ai_core::story_fs::ChapterStatus::Done);
+}
+
+#[test]
+fn luot_agy_moi_doc_lai_luat_day_du() {
+    let dir = story_chapters(&["0001", "0002", "0003"]);
+    let root = dir.path();
+    session(root, &[call("qt_next", json!({})), call("qt_check", json!({"id": "0001"}))]);
+    // Server mới = lượt agy mới (hội thoại mới): chương kế phải đọc lại cả prompt có luật.
+    let reply = one(root, call("qt_check", json!({"id": "0002"})));
+    assert!(text(&reply).contains("0002 PASS") && text(&reply).contains("Chương 0003 → đọc prompt tại:"), "{reply}");
+}
+
+#[test]
+fn qt_next_sau_skip_trong_luot_cung_chi_gui_phan_rieng() {
+    let dir = story_chapters(&["0001", "0002"]);
+    let replies = session(dir.path(), &[
+        call("qt_next", json!({})),
+        call("qt_skip", json!({"id": "0001", "reason": "thử"})),
+        call("qt_next", json!({})),
+    ]);
+    let inline = text(&replies[2]);
+    assert!(inline.contains("Chương 0002") && inline.contains("她沉默了很久没有说话") && !inline.contains("# Quy tắc dịch thuật"), "{inline}");
+}
+
+#[test]
+fn qt_check_pass_bao_dung_phien_khi_luot_da_nap_du_prompt() {
+    let dir = story_chapters(&["0001", "0002"]);
+    let root = dir.path();
+    let input: String = [call("qt_next", json!({})), call("qt_check", json!({"id": "0001"}))].iter().map(|r| format!("{r}\n")).collect();
+    let mut out = Vec::new();
+    qt_ai_core::mcp::serve_with_budget(input.as_bytes(), &mut out, root, 1).unwrap();
+    let reply: Value = serde_json::from_str(String::from_utf8(out).unwrap().lines().nth(1).unwrap()).unwrap();
+    assert!(!is_error(&reply) && text(&reply).contains("Đã chốt") && text(&reply).contains("DỪNG phiên"), "{reply}");
+    assert_eq!(status_of(root, "0002"), qt_ai_core::story_fs::ChapterStatus::Queued);
+}
+
+#[test]
+fn qt_check_fail_khong_chot_khong_phat_chuong_ke() {
+    let dir = story_chapters(&["0001", "0002"]);
+    let root = dir.path();
+    fs::write(root.join("work").join("0001.draft.md"), "[[1]] Triệu Tĩnh Văn ngẩng đầu.").unwrap();
+    let replies = session(root, &[call("qt_next", json!({})), call("qt_check", json!({"id": "0001"}))]);
+    assert!(is_error(&replies[1]) && text(&replies[1]).contains("FAIL") && !text(&replies[1]).contains("0002"), "{}", replies[1]);
+    assert_eq!(status_of(root, "0002"), qt_ai_core::story_fs::ChapterStatus::Queued);
+}
+
+#[test]
+fn qt_accept_sau_khi_check_da_tu_chot_chi_bao_da_chot() {
+    let dir = story_chapters(&["0001"]);
+    let replies = session(dir.path(), &[
+        call("qt_next", json!({})),
+        call("qt_check", json!({"id": "0001"})),
+        call("qt_accept", json!({"id": "0001"})),
+    ]);
+    assert!(!is_error(&replies[2]) && text(&replies[2]).contains("đã chốt rồi"), "{}", replies[2]);
+}
+
+#[test]
+fn phan_rieng_qua_dai_thi_tro_doc_file_prompt_tu_dong_bat_dau_phan_rieng() {
+    let dir = story_chapters(&["0001", "0002"]);
+    let root = dir.path();
+    let long: String = (0..1500).map(|n| format!("第{n}句：她沉默了很久没有说话。")).collect::<Vec<_>>().join("\n\n");
+    fs::write(root.join("raw").join("0002.txt"), &long).unwrap();
+    let replies = session(root, &[
+        call("qt_next", json!({})),
+        call("qt_skip", json!({"id": "0001", "reason": "thử"})),
+        call("qt_next", json!({})),
+    ]);
+    let reply = text(&replies[2]);
+    assert!(!reply.contains("第1句") && reply.contains("0002.prompt.md"), "không gửi kèm phần quá dài: {reply}");
+    let line: usize = reply.split("TỪ DÒNG ").nth(1).and_then(|rest| rest.split_whitespace().next()).unwrap().parse().unwrap();
+    let prompt = fs::read_to_string(root.join("work").join("0002.prompt.md")).unwrap();
+    let lines: Vec<&str> = prompt.lines().collect();
+    let (rules, chapter) = (lines[..line - 1].join("\n"), lines[line - 1..].join("\n"));
+    assert!(rules.contains("# Quy tắc dịch thuật") && !rules.contains("第1句"), "trước dòng {line} là luật");
+    assert!(chapter.contains("第1句") && chapter.contains("# Việc của agent") && !chapter.contains("# Quy tắc dịch thuật"));
 }

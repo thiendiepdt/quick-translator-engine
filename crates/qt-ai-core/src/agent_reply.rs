@@ -54,11 +54,26 @@ fn require_exact_id(root: &Path, id: &str) -> Result<()> {
 }
 
 pub fn next(root: &Path, via: Via) -> Result<Reply> {
-    next_sized(root, via).map(|(reply, _)| reply)
+    next_in_run(root, via, None).map(|(reply, _)| reply)
 }
 
-/// Như `next`, kèm số byte của file prompt vừa phát (server MCP đếm prompt đã nạp trong một lượt agy).
-pub fn next_sized(root: &Path, via: Via) -> Result<(Reply, u64)> {
+/// Phần riêng của chương dài hơn mức này thì không gửi kèm trong kết quả tool (agy cắt kết quả quá "per-step
+/// token limit") mà trỏ agent đọc file prompt từ dòng bắt đầu phần riêng.
+pub const INLINE_CHAPTER_MAX_BYTES: usize = 30_000;
+
+/// Những gì chương vừa phát nạp vào ngữ cảnh của lượt agy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Delivered {
+    /// Số byte prompt agent đọc vào (cả file, hoặc chỉ phần riêng khi luật đã đọc trong lượt).
+    pub bytes: u64,
+    /// Khoá phần luật của chương (`NextResult::rules_key`).
+    pub rules_key: u64,
+}
+
+/// Như `next`, cho server MCP (một server sống suốt một lượt agy). `rules_read`: khoá phần luật agent đã đọc trong
+/// lượt này. Cùng khoá thì chỉ phát phần riêng của chương — gửi kèm luôn trong lời đáp, hoặc trỏ đọc file từ dòng
+/// bắt đầu phần riêng khi quá dài; luật (~55–70 KB) không nạp lại vào ngữ cảnh lần nữa.
+pub fn next_in_run(root: &Path, via: Via, rules_read: Option<u64>) -> Result<(Reply, Delivered)> {
     let result = match run_next_via(root, via) {
         Ok(result) => result,
         // Phiên mới vào lại chương dở chỉ có câu báo này để biết id, thiếu tham số thì model tự rút gọn id rồi kẹt.
@@ -67,22 +82,59 @@ pub fn next_sized(root: &Path, via: Via) -> Result<(Reply, u64)> {
             return Err(CoreError::InvalidState(if pending.is_empty() {
                 message
             } else {
-                format!("{message}\nTham số cho qt_check / qt_accept: {pending}")
+                format!("{message}\nTham số cho qt_check: {pending}")
             }));
         }
         Err(error) => return Err(error),
     };
-    let mut text = format!("Chương {} → đọc prompt tại: {}", result.chapter_id, result.prompt_path.display());
-    if via == Via::Mcp {
-        text.push_str(&format!("\nTham số cho qt_check / qt_accept: {}", id_args(&result.chapter_id)));
+    let id = &result.chapter_id;
+    let args = if via == Via::Mcp { format!("\nTham số cho qt_check: {}", id_args(id)) } else { String::new() };
+    let chapter_bytes = result.chapter_text.len() as u64;
+    let delivered = |bytes| Delivered { bytes, rules_key: result.rules_key };
+    if rules_read != Some(result.rules_key) {
+        let text = format!("Chương {id} → đọc prompt tại: {}{args}", result.prompt_path.display());
+        let bytes = std::fs::metadata(&result.prompt_path).map(|meta| meta.len()).unwrap_or(0);
+        return Ok((Reply::ok(text), delivered(bytes)));
     }
-    let bytes = std::fs::metadata(&result.prompt_path).map(|meta| meta.len()).unwrap_or(0);
-    Ok((Reply::ok(text), bytes))
+    let same_rules = "luật dịch y hệt prompt chương đầu lượt (đã đọc, KHÔNG đọc lại file prompt)";
+    let text = if result.chapter_text.len() <= INLINE_CHAPTER_MAX_BYTES {
+        format!(
+            "Chương {id} — {same_rules}. Phần riêng của chương nằm ngay dưới: dịch theo luật đó cộng phần này, ghi bản \
+dịch và glossary như mục \"Việc của agent\" ở cuối.{args}\n{}",
+            result.chapter_text
+        )
+    } else {
+        format!(
+            "Chương {id} — {same_rules}. Phần riêng của chương dài nên không gửi kèm: đọc {} TỪ DÒNG {} tới hết, KHÔNG \
+đọc phần trước dòng đó.{args}",
+            result.prompt_path.display(),
+            result.chapter_line
+        )
+    };
+    Ok((Reply::ok(text), delivered(chapter_bytes)))
 }
 
 pub fn check(root: &Path, id: &str) -> Result<Reply> {
+    check_reply(root, id, false)
+}
+
+/// Như `check`, PASS (kể cả chốt kèm cảnh báo) thì chốt luôn: agent nào cũng accept ngay sau PASS, gộp lại bớt
+/// một lượt gọi model mỗi chương (server MCP).
+pub fn check_and_accept(root: &Path, id: &str) -> Result<Reply> {
+    check_reply(root, id, true)
+}
+
+fn check_reply(root: &Path, id: &str, then_accept: bool) -> Result<Reply> {
     require_exact_id(root, id)?;
     let result = run_check(root, id)?;
+    if result.pass && then_accept {
+        let head = if result.accepted_with_warnings {
+            format!("Chương {id} hết vòng review, còn {} vi phạm rule → chốt kèm cảnh báo.", result.violations.len())
+        } else {
+            format!("Chương {id} PASS (ratio {:.2}).", result.ratio)
+        };
+        return Ok(Reply::ok(format!("{head}\n{}", accept(root, id, false)?.text)));
+    }
     if result.pass {
         return Ok(Reply::ok(if result.accepted_with_warnings {
             format!("Chương {id} hết vòng review, còn {} vi phạm rule → chốt kèm cảnh báo. Chạy accept.", result.violations.len())
@@ -107,6 +159,11 @@ pub fn check(root: &Path, id: &str) -> Result<Reply> {
 
 pub fn accept(root: &Path, id: &str, force: bool) -> Result<Reply> {
     require_exact_id(root, id)?;
+    // qt_check đã tự chốt khi PASS: agent theo thói quen gọi thêm accept thì báo đã xong, không chấm lại bản nháp.
+    let done = load_state(&story_paths(&resolve_root(root)))?.chapters.get(id).is_some_and(|c| c.status == ChapterStatus::Done);
+    if done && !force {
+        return Ok(Reply::ok(format!("Chương {id} đã chốt rồi — không cần accept lại.")));
+    }
     let result = run_accept(root, id, force)?;
     let mut lines = vec![format!("Đã chốt {} (+{} glossary mới).", result.out_path.display(), result.added_glossary)];
     lines.extend(result.cast_notes.iter().map(|note| format!("Bảng nhân vật: {note}")));
