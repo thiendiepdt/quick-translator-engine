@@ -338,15 +338,36 @@ pub fn build_chapter_prompt_parts(
     let fixed = apply_scene_speech(&fixed, &story.genre);
     let fixed = fixed.strip_suffix(prompt_suffix()).unwrap_or(&fixed);
     let split = crate::lookup_tables::split(fixed);
+    let (rules, thinking) = take_section(&split.rules, THINKING_HEADING);
     ChapterPrompt {
-        rules: format!("{}{}", split.rules, crate::cast::addressing_rules_section(setting)),
+        rules: format!("{rules}{}", crate::cast::addressing_rules_section(setting)),
         chapter: format!(
-            "{glossary_section}{idiom_section}{}{}{alias_section}{}",
+            "{}{glossary_section}{idiom_section}{}{}{alias_section}{}",
+            thinking.map(|section| format!("\n{section}")).unwrap_or_default(),
             crate::lookup_tables::chapter_section(&split.tables, source_text),
             crate::cast::chapter_addressing_section(&present, &pairs, &since, &reviews, setting, chapter_id),
             prompt_suffix()
         ),
     }
+}
+
+/// Mục bắt model nghĩ từng đoạn trước khi dịch (ai nói với ai, xưng hô thế nào, chỗ dễ convert…). Đặt ở phần riêng
+/// của chương chứ không ở luật: lượt agy chỉ đọc luật một lần, A/B Vô Hạn 2026-12-02 chương 2–4 của lượt chỉ nghĩ
+/// 3,5–5k token (đọc cả prompt mỗi chương: 9–17k) và sai cặp xưng hô đã chốt.
+pub const THINKING_HEADING: &str = "# Suy nghĩ trước khi dịch\n";
+
+/// Rút mục level 1 bắt đầu bằng `heading` (tới mục `# ` kế tiếp) khỏi `text`; không có thì giữ nguyên.
+pub fn take_section(text: &str, heading: &str) -> (String, Option<String>) {
+    let start = if text.starts_with(heading) {
+        0
+    } else {
+        match text.find(&format!("\n{heading}")) {
+            Some(at) => at + 1,
+            None => return (text.to_string(), None),
+        }
+    };
+    let end = text[start + heading.len()..].find("\n# ").map_or(text.len(), |at| start + heading.len() + at + 1);
+    (format!("{}{}", &text[..start], &text[end..]), Some(text[start..end].to_string()))
 }
 
 /// Tên nhóm glossary trong prompt; nhóm lạ (người dùng tự thêm) giữ nguyên khoá.

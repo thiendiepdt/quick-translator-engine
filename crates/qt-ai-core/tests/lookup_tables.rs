@@ -104,3 +104,20 @@ fn dong_chong_convert_raw_co_mau_thi_nhac_lai_o_phan_chuong() {
     // Không có mẫu nào thì không nhắc gì.
     assert!(!parts("风吹过。").chapter.contains("Chống văn convert"));
 }
+
+/// Mục "Suy nghĩ trước khi dịch" (bắt model nghĩ từng đoạn: ai nói với ai, xưng hô thế nào) nằm ở phần riêng của
+/// chương: A/B Vô Hạn 2026-12-02, bản đọc luật một lần mỗi lượt nghĩ 3,5–5k token ở chương 2–4 của lượt (bản đọc
+/// cả prompt: 9–17k) và sai 3 cặp xưng hô đã chốt, đều ở những chương đó.
+#[test]
+fn muc_suy_nghi_truoc_khi_dich_nam_o_phan_chuong_dung_mot_lan() {
+    let story = story("mixed");
+    let parts = build_chapter_prompt_parts(&TranslationGlossary::new(), &story, &Cast::default(), "0001", "他笑了。");
+    let heading = "# Suy nghĩ trước khi dịch\n";
+    assert!(!parts.rules.contains(heading), "luật không còn mục này");
+    assert!(parts.chapter.starts_with(&format!("\n{heading}")), "{}", &parts.chapter[..200.min(parts.chapter.len())]);
+    assert!(parts.chapter.contains("ai đang nói với ai và xưng hô thế nào"));
+    let full = format!("{}{}", parts.rules, parts.chapter);
+    assert_eq!(full.matches(heading).count(), 1);
+    // Mục kế tiếp của luật vẫn nối liền như cũ.
+    assert!(parts.rules.contains("# Ngữ cảnh tác vụ chuyển ngữ") && parts.rules.contains("# Ràng buộc hệ thống"));
+}
