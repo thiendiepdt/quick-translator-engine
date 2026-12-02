@@ -415,3 +415,19 @@ fn phan_rieng_qua_dai_thi_tro_doc_file_prompt_tu_dong_bat_dau_phan_rieng() {
     assert!(rules.contains("# Quy tắc dịch thuật") && !rules.contains("第1句"), "trước dòng {line} là luật");
     assert!(chapter.contains("第1句") && chapter.contains("# Việc của agent") && !chapter.contains("# Quy tắc dịch thuật"));
 }
+
+/// Luật đọc một lần mỗi lượt nên prompt chương sau nhỏ, ngưỡng byte không còn chặn: đo 2026-12-02, 10 chương một
+/// lượt thì ngữ cảnh lên 244k và tổng input cache còn cao hơn bản cũ. Lượt dừng sau 4 chương dù prompt còn dưới ngưỡng.
+#[test]
+fn luot_agy_dung_sau_4_chuong_du_prompt_con_duoi_nguong() {
+    let ids = ["0001", "0002", "0003", "0004", "0005"];
+    let dir = story_chapters(&ids);
+    let root = dir.path();
+    let mut requests = vec![call("qt_next", json!({}))];
+    requests.extend(ids[..4].iter().map(|id| call("qt_check", json!({"id": id}))));
+    let replies = session(root, &requests);
+    assert!(text(&replies[3]).contains("Chương 0004") && !text(&replies[3]).contains("DỪNG phiên"), "{}", replies[3]);
+    let stop = &replies[4];
+    assert!(!is_error(stop) && text(stop).contains("0004 PASS") && text(stop).contains("DỪNG phiên"), "{stop}");
+    assert_eq!(status_of(root, "0005"), qt_ai_core::story_fs::ChapterStatus::Queued);
+}

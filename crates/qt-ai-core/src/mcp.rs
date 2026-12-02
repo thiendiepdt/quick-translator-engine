@@ -49,18 +49,21 @@ pub fn serve<R: BufRead, W: Write>(input: R, output: W, root: &Path) -> std::io:
     serve_with_budget(input, output, root, SESSION_PROMPT_BUDGET_BYTES)
 }
 
-/// Một lượt agy giữ nguyên hội thoại: prompt nào agent đọc cũng nằm lại trong ngữ cảnh và đi theo mọi lượt gọi sau.
-/// Đo 2026-12-01/02 (Ta Mô Phỏng Trường Sinh Lộ, raw ~6 KB, prompt ~75–95 KB): ngữ cảnh +~35–40k token mỗi
-/// chương; 10 chương một lượt lên 425k, sát trần 512k của gemini-4-hydrogen (trước đó 256k) — tràn là lỗi
-/// `INVALID_ARGUMENT … reduce the size of the prompt or conversation history`. Lượt mới lại tốn ~15k thinking
-/// khởi động (chương đầu ~12k, chương hai ~8k, sau đó ~2–3k), nên 3–4 chương / lượt là rẻ nhất: cùng 10 chương,
-/// input cache 7.0M thay vì 16.7M, ước tốn ít hơn 18–37% quota. Vượt ngưỡng này thì qt_next bảo agent dừng lượt,
-/// app mở lượt mới: ~3 chương prompt 95 KB, 1–2 chương prompt to.
+/// Một lượt agy giữ nguyên hội thoại: những gì agent đọc, viết, nghĩ đều nằm lại trong ngữ cảnh và mỗi lần gọi
+/// model gửi lại cả ngữ cảnh (tính quota theo giá input cache). Chương đầu lượt đọc cả prompt (luật ~55–70 KB),
+/// chương sau chỉ nhận phần riêng; dù vậy mỗi chương vẫn thêm ~20k token (phần riêng, bản dịch, thinking). Đo
+/// 2026-12-02 (Ta Mô Phỏng Trường Sinh Lộ, 10 chương, gemini-4-hydrogen-high): một lượt 10 chương lên 244k ngữ cảnh,
+/// tổng input cache 6,65M — đắt hơn lượt ngắn; lượt mới lại tốn ~5k thinking khởi động. Ước theo số đo đó, 4 chương
+/// một lượt là rẻ nhất (−17% đến −23% quota so với đọc cả prompt mỗi chương). Ngưỡng byte chặn thêm truyện prompt to
+/// (từ điển, bảng nhân vật dài): vượt thì dừng sớm hơn. Trần ngữ cảnh 512k — tràn là lỗi `INVALID_ARGUMENT … reduce
+/// the size of the prompt or conversation history`.
+pub const SESSION_MAX_CHAPTERS: usize = 4;
+/// Ngưỡng byte prompt nạp vào ngữ cảnh một lượt (cả file prompt hoặc phần riêng của chương), xem `SESSION_MAX_CHAPTERS`.
 pub const SESSION_PROMPT_BUDGET_BYTES: u64 = 280_000;
 
 /// Như `serve`, ngưỡng byte prompt của lượt tuỳ chọn (test).
 pub fn serve_with_budget<R: BufRead, W: Write>(input: R, mut output: W, root: &Path, budget: u64) -> std::io::Result<()> {
-    let mut served = Served { budget, ..Served::default() };
+    let mut served = Served { budget, max_chapters: SESSION_MAX_CHAPTERS, ..Served::default() };
     for line in input.lines() {
         let line = line?;
         if line.trim().is_empty() {
@@ -86,6 +89,7 @@ fn error(id: Value, code: i64, message: &str) -> Value {
 #[derive(Debug, Default)]
 struct Served {
     budget: u64,
+    max_chapters: usize,
     bytes: u64,
     chapters: usize,
     /// Khoá phần luật agent đã đọc trong lượt (chương đầu lượt đọc cả file prompt).
@@ -94,7 +98,7 @@ struct Served {
 
 /// Phát chương kế cho lượt agy: đủ ngưỡng prompt thì bảo dừng; luật đã đọc thì chỉ phát phần riêng của chương.
 fn serve_next(root: &Path, served: &mut Served) -> crate::Result<Reply> {
-    if served.chapters > 0 && served.bytes >= served.budget {
+    if served.chapters > 0 && (served.bytes >= served.budget || served.chapters >= served.max_chapters) {
         return Ok(Reply {
             code: 0,
             text: format!(
