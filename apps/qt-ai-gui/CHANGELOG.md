@@ -1,7 +1,7 @@
 # Có gì mới
 
-## Chưa phát hành
-- Động cơ agy tốn ít quota hơn khoảng 1/4–1/3, chất lượng và xưng hô giữ nguyên, không còn lỗi "reduce the size of the prompt or conversation history": luật dịch chỉ đọc một lần mỗi lượt agy (chương sau chỉ nhận phần riêng của chương), chương PASS được chốt và phát chương kế ngay trong một bước, mỗi lượt dịch tối đa 4 chương rồi app tự mở lượt mới.
+## 1.0.37 — 2026-12-02
+- Động cơ agy tốn ít quota hơn hẳn (ước chỉ còn khoảng một nửa so với bản trước), chất lượng và xưng hô giữ nguyên, hết lỗi "reduce the size of the prompt or conversation history": luật dịch chỉ đọc một lần mỗi lượt agy, chương đạt được chốt và nhận chương kế ngay trong một bước, mỗi lượt dịch tối đa 4 chương rồi app tự mở lượt mới.
 - Prompt gọn hơn ở cả hai động cơ: bảng tra thuật ngữ trong luật (cảnh giới, vật phẩm, cung đình, lóng mạng…) chỉ giữ dòng chương dùng tới, từ điển gọn hơn khoảng 1/4; bước soát của động cơ API chỉ gửi các đoạn bị nêu kèm đoạn liền kề thay vì cả chương.
 
 ## 1.0.36 — 2026-12-01
