@@ -49,7 +49,8 @@ pub const GLOSSARY_MARKER: &str = "[[glossary]]";
 
 /// Đuôi user message lượt dịch: model trả glossary ngay trong cùng lượt (như luồng agy ghi glossary.json),
 /// tiết kiệm trọn lượt trích riêng (raw + bản dịch gửi lại lần hai ≈ 2× chương).
-const GLOSSARY_INLINE_INSTRUCTION: &str = "Sau đoạn dịch cuối cùng, xuống dòng và thêm đúng một dòng `[[glossary]]`, rồi một JSON object \
+/// Lời dặn khối glossary cuối lượt dịch: nửa đầu + `cast::ALT_LINE_PAIR_RULE` + `GLOSSARY_INLINE_TAIL`.
+const GLOSSARY_INLINE_HEAD: &str = "Sau đoạn dịch cuối cùng, xuống dòng và thêm đúng một dòng `[[glossary]]`, rồi một JSON object \
 {\"entries\": [{\"source\": \"...\", \"target\": \"...\", \"category\": \"...\"}]} liệt kê các TÊN RIÊNG \
 (nhân vật, địa danh, đồ vật/vũ khí, sinh vật, công pháp/kỹ năng) xuất hiện trong raw mà CHƯA có trong \"Từ điển riêng của truyện\"; \
 target chép nguyên văn cách bạn vừa dịch; category chỉ được là \"names\", \"places\", \"items\", \"creatures\", \"skills\", \"common\". \
@@ -63,8 +64,8 @@ Cặp ĐÃ CÓ trong mục \"Cặp xưng hô đang dùng\" mà chương này cho
 (đã là người yêu, đính hôn, vợ chồng, thầy trò, chủ tớ, nhận người thân, kết nghĩa, trở mặt thành thù) nên bạn đã dịch bằng cặp khác: \
 khai lại cặp đó với target đúng như vừa dịch và \"note\": \"lý do ngắn\", cả hai chiều. \
 Xưng hô chỉ của một cảnh thì dịch theo cảnh nhưng KHÔNG khai: cải trang, giả làm, đóng kịch; xưng hô trước mặt người ngoài, thuộc hạ, sứ giả; \
-hồi tưởng, kiếp trước, dòng thời gian khác; mỉa mai, trêu đùa, giận dỗi nhất thời. \
-Cặp xưng hô khai cả khi không có tên mới; chỉ trả {\"entries\": []} khi không có cả tên mới lẫn cặp xưng hô mới. \
+hồi tưởng, kiếp trước, dòng thời gian khác chỉ trong một cảnh; mỉa mai, trêu đùa, giận dỗi nhất thời.";
+const GLOSSARY_INLINE_TAIL: &str = "Cặp xưng hô khai cả khi không có tên mới; chỉ trả {\"entries\": []} khi không có cả tên mới lẫn cặp xưng hô mới. \
 Khối này nằm ngoài bản dịch, không có nhãn [[n]].";
 
 /// Tách khối `[[glossary]]` cuối output lượt dịch: (phần bản dịch, mảng entries nếu parse được).
@@ -331,7 +332,11 @@ fn retranslate(
 fn translate_full(chapter: &Chapter) -> std::result::Result<(Vec<String>, Option<Value>), ApiError> {
     let paragraphs = chapter.paragraphs;
     let unpaired = if chapter.unpaired.is_empty() { String::new() } else { format!("\n{}", chapter.unpaired) };
-    let payload = format!("{}\n\n{GLOSSARY_INLINE_INSTRUCTION}{unpaired}", labeled_source_payload(paragraphs));
+    let payload = format!(
+        "{}\n\n{GLOSSARY_INLINE_HEAD} {} {GLOSSARY_INLINE_TAIL}{unpaired}",
+        labeled_source_payload(paragraphs),
+        crate::cast::ALT_LINE_PAIR_RULE
+    );
     let mut output = generate(chapter, ApiStep::Translate, "dịch", chapter.system, &payload)?;
     let (mut text, mut glossary) = split_glossary_block(&output);
     let mut parsed = parse_labeled_translation(text, paragraphs.len());

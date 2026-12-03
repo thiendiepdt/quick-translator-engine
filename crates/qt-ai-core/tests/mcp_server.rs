@@ -431,3 +431,14 @@ fn luot_agy_dung_sau_4_chuong_du_prompt_con_duoi_nguong() {
     assert!(!is_error(stop) && text(stop).contains("0004 PASS") && text(stop).contains("DỪNG phiên"), "{stop}");
     assert_eq!(status_of(root, "0005"), qt_ai_core::story_fs::ChapterStatus::Queued);
 }
+
+/// Tuyến if, ngoại truyện kéo dài nhiều chương mà quan hệ khác cặp đang dùng: không khai thì mỗi lượt agy (4 chương)
+/// tự chọn lại (Bạn Học Số Bảy 2026-12-03: tớ–cậu ở ch.80–84, tôi–cậu ở ch.85–88).
+#[test]
+fn prompt_dan_khai_cap_rieng_cho_tuyen_if_ngoai_truyen() {
+    let dir = story();
+    one(dir.path(), call("qt_next", json!({})));
+    let prompt = fs::read_to_string(dir.path().join("work").join("0001.prompt.md")).unwrap();
+    assert!(prompt.contains(qt_ai_core::cast::ALT_LINE_PAIR_RULE), "{prompt}");
+    assert!(prompt.contains("dòng thời gian khác chỉ trong một cảnh"), "luật một cảnh vẫn giữ, giới hạn rõ");
+}

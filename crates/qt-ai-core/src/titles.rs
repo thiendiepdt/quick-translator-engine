@@ -373,11 +373,12 @@ static BRACKET_NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\[【]\
 /// Cụm trong ngoặc tròn (đuôi thứ tự của loạt: `(mười bảy)`).
 static PAREN_GROUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(([^()]+)\)").unwrap());
 static AUTHOR_NOTE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\s*[(（【\[][^()（）【】\[\]]*(?:thêm chương|tăng chương|chương thêm|bổ sung chương|nguyệt phiếu|phiếu tháng|phiếu đề cử|đặt mua|minh chủ|cầu phiếu|xin phiếu|\d+\s*chữ)[^()（）【】\[\]]*[)）】\]]\s*$").unwrap()
+    Regex::new(r"(?i)\s*[(（【\[][^()（）【】\[\]]*(?:thêm chương|tăng chương|chương thêm|bổ sung chương|nguyệt phiếu|phiếu tháng|phiếu đề cử|đặt mua|minh chủ|cầu phiếu|xin phiếu|\d+\s*chữ|đã sửa|sửa nhẹ|sửa lớn|sửa lỗi|bắt sâu|bắt lỗi|đọc lại)[^()（）【】\[\]]*[)）】\]]\s*$").unwrap()
 });
 
 /// Dòng tiêu đề đã dịch theo một định dạng: `Chương N Tên` / `Chương N. Tên` → `Chương N: Tên`; bỏ lời xin phiếu,
-/// thêm chương của tác giả ở cuối (`(Cầu nguyệt phiếu!)`, `【Thêm chương cho “…”】`). Dòng không mở đầu bằng
+/// thêm chương, ghi chú sửa bài của tác giả ở cuối (`(Cầu nguyệt phiếu!)`, `【Thêm chương cho “…”】`, `(sửa nhẹ đoạn kết)`
+/// của 结尾小修). Dòng không mở đầu bằng
 /// `Chương N` giữ nguyên.
 pub fn tidy_chapter_title(line: &str) -> String {
     // `42~ Mở lòng` (raw `42~敞开心扉`, thieu-gia 24 chương): số trần kèm `~` cũng là tiêu đề chương.
@@ -511,9 +512,53 @@ pub fn series_hint(book: &TitleBook, raw_first: &str) -> Option<String> {
     ))
 }
 
-/// Gợi ý loạt tiêu đề cho chương có raw `source` (đọc `titles.json`); rỗng khi không có.
+/// Hậu tố trong ngoặc ở cuối tên gốc (`（大学if线）`, `（甜蜜日常）`, `（已修）`) và ở cuối tên đã dịch.
+static SOURCE_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[（(]([^（）()]+)[）)]\s*$").unwrap());
+static TRANSLATED_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(([^()]+)\)\s*$").unwrap());
+
+/// Hậu tố trong ngoặc lặp ở nhiều chương (`（大学if线）`, `（甜蜜日常）`) nằm trong tên nên sổ không chốt được: mỗi lượt
+/// agy dịch lại một kiểu (Bạn Học Số Bảy 2026-12-03: 5 kiểu, đổi đúng ranh giới lượt 4 chương). Đếm cách các chương
+/// trước trong sổ đã dịch hậu tố đó: đa số giữ thì dặn dùng kiểu nhiều nhất, đa số bỏ (ghi chú sửa bài `（已修）`) thì
+/// dặn bỏ. Tên đã có trong sổ, không có hậu tố, hay chưa chương nào có hậu tố đó → None.
+fn tag_hint(book: &TitleBook, raw_first: &str) -> Option<String> {
+    let source = parse_source_title(raw_first)?;
+    if book.target(&source.name).is_some() {
+        return None;
+    }
+    let tag = SOURCE_TAG.captures(&source.name)?.get(1)?.as_str().trim().to_string();
+    let mut kept: IndexMap<String, usize> = IndexMap::new();
+    let mut dropped = 0;
+    for (name, target) in &book.titles {
+        let same_tag = SOURCE_TAG.captures(name).is_some_and(|caps| caps[1].trim() == tag);
+        if name == &source.name || target.trim().is_empty() || !same_tag {
+            continue;
+        }
+        match TRANSLATED_TAG.captures(target.trim()) {
+            Some(caps) => *kept.entry(caps[1].trim().to_string()).or_default() += 1,
+            None => dropped += 1,
+        }
+    }
+    let kept_total: usize = kept.values().sum();
+    if dropped > kept_total {
+        return Some(format!("Hậu tố `（{tag}）` ở cuối tiêu đề raw: các chương trước đã bỏ khỏi tiêu đề dịch — bỏ luôn."));
+    }
+    let (best, count) = kept.iter().max_by_key(|(_, count)| **count)?;
+    Some(format!(
+        "Hậu tố `（{tag}）` ở cuối tiêu đề raw đã dịch là `({best})` ở {count} chương trước — giữ y hệt, cả hoa/thường."
+    ))
+}
+
+/// Gợi ý tiêu đề cho chương có raw `source` (đọc `titles.json`): loạt tiêu đề (`series_hint`) và hậu tố lặp
+/// (`tag_hint`); rỗng khi không có.
 pub fn title_hint_for(paths: &StoryPaths, source: &str) -> String {
-    first_line(source).and_then(|line| series_hint(&load_titles(paths), &line)).unwrap_or_default()
+    let Some(line) = first_line(source) else { return String::new() };
+    let book = load_titles(paths);
+    match (series_hint(&book, &line), tag_hint(&book, &line)) {
+        (Some(series), Some(tag)) => format!("{}\n{tag}\n", series.trim_end()),
+        (Some(series), None) => series,
+        (None, Some(tag)) => format!("\n# Tiêu đề chương\n\n{tag}\n"),
+        (None, None) => String::new(),
+    }
 }
 
 /// Thay dòng đầu không rỗng của bản dịch bằng `line`.

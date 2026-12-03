@@ -260,3 +260,54 @@ fn raw_tan_giang_ngoac_vuong_la_danh_so_chuong() {
     assert_eq!(parsed.number, Some(21));
     assert_eq!(parse_source_title("【5】 夜雨").expect("là tiêu đề").number, Some(5));
 }
+
+/// Sổ tiêu đề với các mục `tên gốc → tên đã dịch`, cho các test gợi ý tiêu đề.
+fn book_story(entries: &[(&str, &str)]) -> (tempfile::TempDir, StoryPaths) {
+    common::isolate_base();
+    let dir = tempfile::Builder::new().prefix("qt-ai-titles-hint-").tempdir().unwrap();
+    let titles: serde_json::Map<String, serde_json::Value> =
+        entries.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
+    fs::write(dir.path().join("titles.json"), serde_json::json!({"version": 1, "titles": titles}).to_string()).unwrap();
+    let paths = story_paths(dir.path());
+    (dir, paths)
+}
+
+/// Hậu tố trong ngoặc lặp nhiều chương (`（大学if线）`, `（甜蜜日常）`) nằm trong tên nên sổ không chốt được: mỗi lượt
+/// agy dịch lại một kiểu (Bạn Học Số Bảy 2026-12-03: 5 kiểu, đổi đúng ranh giới lượt 4 chương). Gợi ý kiểu đa số.
+#[test]
+fn hau_to_lap_trong_ngoac_goi_y_cach_da_dich_o_chuong_truoc() {
+    let (_dir, paths) = book_story(&[
+        ("第八十一章:你躲什么（大学if线）", "Cậu trốn gì thế (Tuyến IF đại học)"),
+        ("第八十二章:怎么才能和你熟一点？（大学if线）", "Làm sao để thân với cậu hơn một chút? (tuyến if đại học)"),
+        ("第八十三章:见面吧，就现在（大学if线）", "Gặp mặt đi, ngay bây giờ (tuyến if đại học)"),
+        ("第七十三章:喜欢凶的？（甜蜜日常）", "Thích kiểu dữ dằn à? (đời thường ngọt ngào)"),
+    ]);
+    let hint = qt_ai_core::titles::title_hint_for(&paths, "[84]第八十四章:我们有约了（大学if线）\n\n他笑了。");
+    assert!(hint.contains("（大学if线）") && hint.contains("`(tuyến if đại học)`"), "{hint}");
+    assert!(!hint.contains("Tuyến IF"), "lấy kiểu đa số: {hint}");
+    // Không có hậu tố, hoặc hậu tố chưa chương nào dịch → không gợi ý.
+    assert_eq!(qt_ai_core::titles::title_hint_for(&paths, "[85]第八十五章:想和你多待一会\n\n他笑了。"), "");
+    assert_eq!(qt_ai_core::titles::title_hint_for(&paths, "[86]第八十六章:牵手手（番外）\n\n他笑了。"), "");
+}
+
+#[test]
+fn hau_to_ma_cac_chuong_truoc_da_bo_thi_dan_bo_luon() {
+    // （已修） là ghi chú sửa bài của tác giả: các chương trước đã bỏ khỏi tên dịch.
+    let (_dir, paths) = book_story(&[
+        ("第一章:你好，陈西繁（已修）", "Chào cậu, Trần Tây Phồn"),
+        ("第二章:找到你了，七号同学（已修）", "Tìm thấy cậu rồi, bạn học số bảy"),
+    ]);
+    let hint = qt_ai_core::titles::title_hint_for(&paths, "[3]第三章:喜欢上某个人（已修）\n\n她笑了。");
+    assert!(hint.contains("（已修）") && hint.contains("bỏ"), "{hint}");
+}
+
+#[test]
+fn tidy_bo_ghi_chu_sua_bai_cua_tac_gia_o_cuoi_tieu_de() {
+    assert_eq!(tidy_chapter_title("Chương 70: Tôi kết hôn rồi (sửa nhẹ đoạn kết)"), "Chương 70: Tôi kết hôn rồi");
+    assert_eq!(tidy_chapter_title("Chương 7: Vẻ gợi cảm vừa vặn (bắt sâu)"), "Chương 7: Vẻ gợi cảm vừa vặn");
+    assert_eq!(tidy_chapter_title("Chương 32: Ngã vào lòng hắn (Sửa lớn, mời đọc lại)"), "Chương 32: Ngã vào lòng hắn");
+    assert_eq!(tidy_chapter_title("Chương 1: Chào cậu (đã sửa)"), "Chương 1: Chào cậu");
+    // Ngoặc là một phần tên thì giữ.
+    assert_eq!(tidy_chapter_title("Chương 9: Sửa xe (phần 1)"), "Chương 9: Sửa xe (phần 1)");
+    assert_eq!(tidy_chapter_title("Chương 80: Khai giảng (tuyến if đại học)"), "Chương 80: Khai giảng (tuyến if đại học)");
+}

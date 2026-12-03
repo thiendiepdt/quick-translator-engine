@@ -587,6 +587,7 @@ fn glossary_kem_luot_dich_thi_khong_goi_trich_rieng() {
         calls[0].1.contains("Cặp xưng hô khai cả khi không có tên mới; chỉ trả {\"entries\": []} khi không có cả tên mới lẫn cặp xưng hô mới."),
         "cặp xưng hô không bị bỏ khi chương không có tên mới"
     );
+    assert!(calls[0].1.contains(qt_ai_core::cast::ALT_LINE_PAIR_RULE), "tuyến if / ngoại truyện dài thì khai cặp riêng");
     let out = fs::read_to_string(dir.path().join("out").join("0001.txt")).unwrap();
     assert_eq!(out, format!("{GOOD_1}\n\n{GOOD_2}\n"), "khối glossary không lọt vào bản dịch");
     let story = load_story_config(&story_paths(dir.path())).unwrap();

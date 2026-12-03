@@ -1,5 +1,8 @@
 # Có gì mới
 
+## Chưa phát hành
+- Bản dịch nhất quán hơn giữa các lượt agy: hậu tố lặp ở tiêu đề (như "(tuyến if đại học)") giữ đúng cách đã dịch ở chương trước, tuyến if / ngoại truyện dài được khai cặp xưng hô riêng nên không đổi "tớ"/"tôi" giữa chừng; ghi chú sửa bài của tác giả ("sửa nhẹ đoạn kết"…) tự bỏ khỏi tiêu đề.
+
 ## 1.0.38 — 2026-12-02
 - Cài đặt → Giao diện có ô **Bấm X thì thu xuống khay hệ thống**. Mặc định tắt: bấm X vẫn tắt hẳn app như trước. Bật thì bấm X chỉ ẩn cửa sổ xuống khay ở góc phải thanh tác vụ, truyện đang dịch vẫn chạy tiếp; bấm icon ở khay để mở lại, chuột phải vào icon → **Thoát** để tắt hẳn (đang dịch thì app hỏi **Dừng và đóng** như khi bấm X). Mở app lần nữa lúc đang ẩn ở khay thì cửa sổ cũ hiện lên. Icon khay chỉ có từ lần ẩn đầu tiên và mất đi khi tắt ô này.
 

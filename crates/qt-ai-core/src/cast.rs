@@ -171,6 +171,11 @@ pub fn save_cast(paths: &StoryPaths, cast: &Cast) -> Result<()> {
     write_atomic(&paths.cast_json, &cast_to_json(cast))
 }
 
+/// Tuyến if, ngoại truyện… kéo dài trọn chương mà quan hệ khác cặp đang dùng: khai cặp riêng, không thì mỗi lượt agy
+/// (4 chương, mỗi lượt tự chọn lại những gì chưa chốt) xưng một kiểu — Bạn Học Số Bảy 2026-12-03, tuyến if đại học:
+/// tớ–cậu ở ch.80–84, tôi–cậu ở ch.85–88. Dùng chung cho lời dặn của agy và động cơ API.
+pub const ALT_LINE_PAIR_RULE: &str = "Ngoại truyện, tuyến if, kiếp trước, dòng thời gian khác chiếm trọn một chương trở lên (tiêu đề hay ghi 番外, if线, 前世…) mà quan hệ hai người trong tuyến đó khác cặp đang dùng (chưa quen, chưa yêu, còn là kẻ thù…): KHAI lại cặp đúng như vừa dịch, \"note\" ghi tên tuyến (ví dụ \"tuyến if đại học: chưa yêu\"), cả hai chiều; quay về tuyến chính thì khai lại cặp của tuyến chính.";
+
 const MALE_TERMS: &[&str] = &[
     "anh", "ông", "chú", "thầy", "bố", "cha", "chồng", "huynh", "đệ", "chàng", "công tử", "thiếu gia", "lão gia",
     "tiên sinh", "phu quân", "tướng công", "sư huynh", "sư đệ", "đại ca", "ca ca", "thúc thúc", "ông chủ", "ông xã",
