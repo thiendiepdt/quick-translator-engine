@@ -116,11 +116,21 @@ mod tests {
     use qt_ai_core::padding::PADDING_MARKER;
     use std::fs;
 
+    /// Chương chỉ tính khi còn raw/<id>.txt (out/ mồ côi của chương đã xoá không phải chương).
+    fn with_raw(root: &Path, ids: &[&str]) {
+        let raw = root.join("raw");
+        fs::create_dir_all(&raw).unwrap();
+        for id in ids {
+            fs::write(raw.join(format!("{id}.txt")), "原文\n").unwrap();
+        }
+    }
+
     #[test]
     fn liet_ke_chuong_ngan_va_chen_thu_cong() {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("out");
         fs::create_dir_all(&out).unwrap();
+        with_raw(dir.path(), &["0001", "0002"]);
         fs::write(out.join("0001.txt"), "Chương 1\n\nmột hai ba bốn năm sáu\n").unwrap();
         fs::write(out.join("0002.txt"), "Chương 2\n\nmột hai\n").unwrap();
         let settings = PaddingSettings { mode: PaddingMode::Off, threshold: 5, filler: "a b c d\n\nKết.".into() };
@@ -150,6 +160,7 @@ một hai
 
 một
 ").unwrap();
+        with_raw(dir.path(), &["0001", "0002", "0003"]);
         let settings = PaddingSettings { mode: PaddingMode::Off, threshold: 5, filler: "a b c d
 
 Kết.".into() };

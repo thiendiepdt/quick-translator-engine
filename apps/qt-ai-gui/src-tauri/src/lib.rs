@@ -332,7 +332,9 @@ mod tests {
             include_str!("ext_manage_cmds.rs"),
             include_str!("repo_cmds.rs"),
         ]
-        .join("\n");
+        .join("\n")
+        // Checkout Windows (core.autocrlf) để file .rs xuống dòng CRLF — mẫu dò bên dưới viết bằng "\n".
+        .replace("\r\n", "\n");
         let heavy = [
             "agy_status",
             "agy_data_stats",
@@ -466,9 +468,13 @@ mod tests {
             .build(mock_context(noop_assets()))
             .expect("mock app");
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        // URL trang của chính webview (Windows là http://tauri.localhost, nơi khác tauri://localhost): từ Tauri 2.11
+        // lệnh gọi từ URL không local bị ACL chặn ("not allowed. Plugin not found").
+        let url = webview.url().unwrap();
         for cmd in ["app_config_get", "recent_summaries"] {
             let (tx, rx) = std::sync::mpsc::sync_channel(1);
             let webview = webview.clone();
+            let url = url.clone();
             std::thread::spawn(move || {
                 let response = tauri::test::get_ipc_response(
                     &webview,
@@ -476,7 +482,7 @@ mod tests {
                         cmd: cmd.into(),
                         callback: tauri::ipc::CallbackFn(0),
                         error: tauri::ipc::CallbackFn(1),
-                        url: "tauri://localhost".parse().unwrap(),
+                        url,
                         body: tauri::ipc::InvokeBody::Json(serde_json::json!({})),
                         headers: Default::default(),
                         invoke_key: tauri::test::INVOKE_KEY.to_string(),
