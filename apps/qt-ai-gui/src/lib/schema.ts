@@ -120,6 +120,8 @@ export const glossaryPendingSchema = z.object({
   kind: z.enum(["homophone", "anagram", "dotSegment", "prefix", "oldUsage"]),
   sourceCount: z.number(),
   similarCount: z.number(),
+  /** `oldUsage` mà `similarTarget` là cách dịch cũ app đoán lúc chốt: cho chọn Giữ cách cũ. */
+  guessed: z.boolean().optional(),
 });
 export const backfillHintSchema = z.object({ key: z.string(), from: z.string(), to: z.string() });
 export const glossaryBackfillSchema = z.object({

@@ -37,8 +37,9 @@ pub enum SimilarKind {
     /// Khoá ngắn là đầu / đuôi khoá dài, cả hai phiên âm từng chữ mà có tiếng lệch âm.
     Prefix,
     /// Mục mới trái cách dịch ở chương cũ: `source_count` đoạn cũ có khoá, `similar_count` đoạn trong đó thiếu cách
-    /// dịch mới. Không có mục cũ để gộp; người dùng Rà chương cũ hoặc bỏ qua. `similar_target` rỗng, trừ câu sinh ra
-    /// sau khi gộp (`resolve_pending`): khi đó là cách dịch cũ cần thay, app điền sẵn vào ô Cụm sai.
+    /// dịch mới. Không có mục cũ để gộp; người dùng Rà chương cũ, Giữ cách cũ, hoặc bỏ qua. `similar_target`: cách
+    /// dịch ở chương cũ — app đoán lúc chốt (`guessed`, `backfill::guess_old_rendering`; đoán không ra thì rỗng), hoặc
+    /// cụm cần thay của câu sinh ra sau khi gộp / giữ cách cũ (`resolve_pending`); app điền sẵn vào ô Cụm sai.
     OldUsage,
 }
 
@@ -63,6 +64,9 @@ pub struct PendingEntry {
     /// Số lần mỗi khoá có trong raw/ của truyện lúc phát hiện.
     pub source_count: usize,
     pub similar_count: usize,
+    /// `OldUsage` mà `similar_target` là cách dịch cũ app đoán lúc chốt: app cho Giữ cách cũ (glossary đổi về cách đó).
+    #[serde(default)]
+    pub guessed: bool,
 }
 
 pub fn pending_path(paths: &StoryPaths) -> PathBuf {
@@ -246,7 +250,32 @@ pub fn resolve_pending(paths: &StoryPaths, source: &str, choice: PendingChoice) 
     };
     let entry = pending.remove(index);
     let mut hint = None;
-    if choice != PendingChoice::Dismiss && entry.kind.mergeable() {
+    let keep_old_usage = choice == PendingChoice::KeepOld
+        && entry.kind == SimilarKind::OldUsage
+        && entry.guessed
+        && !entry.similar_target.trim().is_empty();
+    if keep_old_usage {
+        // Giữ cách dịch của các chương cũ: glossary về cách cũ, chương dịch sau khi có mục (cách mới) cần Rà ngược lại.
+        let (old, new) = (entry.similar_target.trim().to_string(), entry.target.clone());
+        let mut story = load_story_config(paths)?;
+        story.glossary.entry(entry.category.clone()).or_default().insert(entry.source.clone(), old.clone());
+        save_story_config(paths, &story)?;
+        let (with_key, lacking) = crate::backfill::scan_keys_usage(paths, &[(entry.source.as_str(), old.as_str())])?[0];
+        if lacking > 0 && !pending.iter().any(|other| other.source == entry.source) {
+            pending.insert(
+                index,
+                PendingEntry {
+                    target: old.clone(),
+                    similar_target: new.clone(),
+                    source_count: with_key,
+                    similar_count: lacking,
+                    guessed: false,
+                    ..entry.clone()
+                },
+            );
+        }
+        hint = Some(BackfillHint { key: entry.source.clone(), from: new, to: old });
+    } else if choice != PendingChoice::Dismiss && entry.kind.mergeable() {
         let mut story = load_story_config(paths)?;
         let (group, key, from, to) = match choice {
             PendingChoice::KeepOld => (&entry.category, &entry.source, &entry.target, &entry.similar_target),
@@ -269,6 +298,7 @@ pub fn resolve_pending(paths: &StoryPaths, source: &str, choice: PendingChoice) 
                     kind: SimilarKind::OldUsage,
                     source_count: with_key,
                     similar_count: lacking,
+                    guessed: false,
                 },
             );
         }
@@ -319,6 +349,7 @@ mod tests {
             kind: SimilarKind::OldUsage,
             source_count: 0,
             similar_count: 0,
+            guessed: false,
         };
         // Reset / AI điền lại / xoá tay: glossary không còn 通关 → câu hỏi về nó vô nghĩa.
         let g = glossary(&[("common", "倒计时", "đồng hồ đếm ngược"), ("names", "小鱼", "Tiểu Ngư")]);
@@ -340,6 +371,7 @@ mod tests {
             kind,
             source_count: a,
             similar_count: b,
+            guessed: false,
         };
         assert!(worth_asking(&entry("萧姹", 7, 955, SimilarKind::Homophone)));
         assert!(!worth_asking(&entry("刘峰", 40, 60, SimilarKind::Homophone)));

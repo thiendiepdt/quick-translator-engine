@@ -101,8 +101,25 @@ describe("GlossaryPendingPanel", () => {
     vi.mocked(glossaryScan).mockResolvedValue(lacking);
     render(<GlossaryPendingPanel root={"D:\\t"} running={false} dirty={false} onStoryChanged={vi.fn()} />);
     expect(await screen.findByText(/cách dịch cũ “Tiêu Xá”/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Giữ cách cũ/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Rà chương cũ" }));
     expect(await screen.findByLabelText("Cụm sai")).toHaveValue("Tiêu Xá");
+  });
+
+  it("cách cũ app đoán: chọn giữ cách cũ thì glossary đổi theo và mở Rà thay cách mới bằng cách cũ", async () => {
+    const user = userEvent.setup();
+    const onStoryChanged = vi.fn();
+    const guessed = { ...oldUsage, source: "渔户", target: "ngư hộ", similarTarget: "dân chài", guessed: true };
+    vi.mocked(glossaryPendingList).mockResolvedValueOnce([guessed]).mockResolvedValue([]);
+    vi.mocked(glossaryPendingResolve).mockResolvedValue({ key: "渔户", from: "ngư hộ", to: "dân chài" });
+    vi.mocked(glossaryScan).mockResolvedValue(lacking);
+    render(<GlossaryPendingPanel root={"D:\\t"} running={false} dirty={false} onStoryChanged={onStoryChanged} />);
+    expect(await screen.findByText(/cách dịch cũ “dân chài”/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dùng cách mới “ngư hộ” — rà chương cũ" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Giữ cách cũ “dân chài”" }));
+    expect(glossaryPendingResolve).toHaveBeenCalledWith("D:\\t", "渔户", "keepOld");
+    expect(onStoryChanged).toHaveBeenCalled();
+    expect(await screen.findByLabelText("Cụm sai")).toHaveValue("ngư hộ");
   });
 
   it("form chưa lưu thì khoá nút; tên có · chỉ có nút Đã xem", async () => {

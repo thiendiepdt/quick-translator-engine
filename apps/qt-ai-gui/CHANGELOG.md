@@ -1,6 +1,7 @@
 # Có gì mới
 
 ## Chưa phát hành
+- Tab Glossary: mục mới khác cách dịch ở các chương trước giờ hiện luôn cách dịch cũ app đoán được (như "dân chài" ↔ "ngư hộ") và cho chọn **Giữ cách cũ** (glossary đổi về cách cũ, rà thay ở các chương mới) hoặc dùng cách mới rà chương cũ; Rà chương cũ thay cả chữ viết hoa đầu câu.
 - Sửa lỗi phiên agy dừng giữa chừng vì bộ kiểm báo oan tên có dấu câu (như "Honkai: Star Rail", "Portgas D. Ace") viết đúng y từ điển vẫn bị coi là sai; agent cũng không còn dừng lượt để hỏi khi gặp vi phạm báo nhầm mà check lại, hết vòng soát chương tự chốt kèm cảnh báo.
 - Bản dịch nhất quán hơn giữa các lượt agy: hậu tố lặp ở tiêu đề (như "(tuyến if đại học)") giữ đúng cách đã dịch ở chương trước, tuyến if / ngoại truyện dài được khai cặp xưng hô riêng nên không đổi "tớ"/"tôi" giữa chừng; ghi chú sửa bài của tác giả ("sửa nhẹ đoạn kết"…) tự bỏ khỏi tiêu đề.
 

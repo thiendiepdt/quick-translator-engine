@@ -72,6 +72,7 @@ fn queue_similar(paths: &StoryPaths, glossary: &crate::story::Glossary, pairs: &
                 kind,
                 source_count: 0,
                 similar_count: 0,
+                guessed: false,
             })
         })
         .collect();
@@ -86,13 +87,16 @@ fn queue_similar(paths: &StoryPaths, glossary: &crate::story::Glossary, pairs: &
     let mut suspects = suspects;
     for (pair, (with_key, lacking)) in fresh.into_iter().zip(usage) {
         if with_key >= 3 && lacking * 10 >= with_key * 6 {
+            // Đoán luôn cách dịch cũ: người dùng thấy ngay hai cách để chọn giữ bên nào, ô Cụm sai điền sẵn.
+            let old = crate::backfill::guess_old_rendering(paths, &pair.source, &pair.target)?;
             suspects.push(PendingEntry {
                 source: pair.source.clone(),
                 target: pair.target.clone(),
                 category: pair.category.clone(),
                 chapter: id.to_string(),
                 similar_source: pair.source.clone(),
-                similar_target: String::new(),
+                guessed: old.is_some(),
+                similar_target: old.unwrap_or_default(),
                 similar_category: pair.category.clone(),
                 kind: crate::glossary_pending::SimilarKind::OldUsage,
                 source_count: with_key,
@@ -115,8 +119,13 @@ fn queue_similar(paths: &StoryPaths, glossary: &crate::story::Glossary, pairs: &
             continue;
         }
         if entry.kind == crate::glossary_pending::SimilarKind::OldUsage {
+            let old = if entry.similar_target.is_empty() {
+                String::new()
+            } else {
+                format!(" (chương cũ dịch “{}”)", entry.similar_target)
+            };
             notes.push(format!(
-                "{} “{}” trái cách dịch ở {} / {} đoạn cũ có khoá — xem tab Glossary",
+                "{} “{}” trái cách dịch ở {} / {} đoạn cũ có khoá{old} — xem tab Glossary",
                 entry.source, entry.target, entry.similar_count, entry.source_count
             ));
             pending.push(entry);

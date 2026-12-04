@@ -86,7 +86,7 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
           <p className="text-sm font-medium">Chờ xác nhận ({items.length})</p>
           <p className="text-xs text-muted-foreground">
             Mục glossary mới tự học cần xem lại: nghi trùng một mục cũ (tác giả gõ lệch tên), hoặc các chương dịch trước
-            khi có mục này dùng cách dịch khác. Chọn cùng một thì glossary đổi theo và mở Rà chương cũ. Câu hỏi giữ ở đây
+            khi có mục này dùng cách dịch khác. Chọn cùng một hay giữ cách cũ thì glossary đổi theo và mở Rà. Câu hỏi giữ ở đây
             tới khi thay xong trong chương cũ hoặc bấm Đã xem / Hai thứ khác nhau — lỡ đóng hộp thoại Rà thì mở lại được.
             {running && " Đang có phiên dịch chạy — dừng trước khi trả lời."}
             {!running && dirty && " Lưu thay đổi trên form trước khi trả lời."}
@@ -95,6 +95,8 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
             {items.map((item) => {
               const mergeable = item.kind === "homophone" || item.kind === "anagram";
               if (item.kind === "oldUsage") {
+                // Cách cũ app đoán được: hai cách dịch đặt cạnh nhau, chọn giữ bên nào; không thì chỉ Rà theo cách mới.
+                const choosable = item.guessed === true && item.similarTarget !== "";
                 return (
                   <li key={item.source} className="space-y-1 rounded border bg-background p-2 text-sm">
                     <div>
@@ -105,8 +107,13 @@ export function GlossaryPendingPanel({ root, running, dirty, onStoryChanged }: P
                       {item.similarTarget && ` — cách dịch cũ “${item.similarTarget}”`}
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {choosable && (
+                        <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => void answer(item, "keepOld")}>
+                          Giữ cách cũ “{item.similarTarget}”
+                        </Button>
+                      )}
                       <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => backfillOld(item)}>
-                        Rà chương cũ
+                        {choosable ? `Dùng cách mới “${item.target}” — rà chương cũ` : "Rà chương cũ"}
                       </Button>
                       <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => void answer(item, "dismiss")}>
                         Đã xem
