@@ -598,7 +598,12 @@ fn run_chapter(
     let base_glossary = crate::base::BaseStore::from_env().glossary(story.genre.setting);
     let cast = crate::cast::load_cast(&paths);
     let system = build_chapter_prompt(&base_glossary, &story, &cast, id, &raw);
-    let system = crate::prompt::with_chapter_note(system, &crate::titles::title_hint_for(&paths, &raw));
+    let note = format!(
+        "{}{}",
+        crate::titles::title_hint_for(&paths, &raw),
+        crate::term_drift::established_note(&paths, &story, id, &raw)
+    );
+    let system = crate::prompt::with_chapter_note(system, &note);
     let glossary = merge_story_glossary(&base_glossary, Some(&story));
     let unpaired =
         crate::prompt::unpaired_line(&crate::prompt::chapter_unpaired(&base_glossary, &story, &cast, id, &raw));

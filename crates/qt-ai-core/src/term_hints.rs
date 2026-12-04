@@ -18,8 +18,16 @@ static COMMON: LazyLock<HashSet<&'static str>> = LazyLock::new(|| include_str!("
 
 /// Cụm truyện mạng nào cũng lặp nhiều chương (看向, 回头看, 没来得及) — sinh từ thư viện mẫu bằng
 /// `apps/qt-ai-cli/scripts/gen-novel-common.mjs`; thuật ngữ riêng của truyện (规培, 主刀) chỉ lặp ở ít truyện.
-static NOVEL_COMMON: LazyLock<HashSet<&'static str>> =
+pub(crate) static NOVEL_COMMON: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| include_str!("../data/novel-common.txt").lines().collect());
+
+/// Từ rất thường (IDF jieba < 7: 当然, 准备, 发生): dịch theo câu là đúng, `term_drift` không xét.
+static VERY_COMMON: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| include_str!("../data/very-common-words.txt").lines().collect());
+
+pub(crate) fn is_very_common_word(word: &str) -> bool {
+    VERY_COMMON.contains(word)
+}
 
 /// Từ phổ thông của tiếng Trung (关系, 后来…): dịch thế nào là tuỳ câu, không coi là thuật ngữ cố định.
 pub(crate) fn is_common_word(word: &str) -> bool {
@@ -27,12 +35,57 @@ pub(crate) fn is_common_word(word: &str) -> bool {
 }
 
 /// Chữ hư / chữ quá phổ biến: cụm chứa chúng gần như luôn là mảnh câu, không phải thuật ngữ.
-const FUNCTION_CHARS: &str = "的了着过是在我你他她它们这那就也都还又和与说道一不有个人么吗呢吧啊么之而";
+pub(crate) const FUNCTION_CHARS: &str = "的了着过是在我你他她它们这那就也都还又和与说道一不有个人么吗呢吧啊么之而";
 
 /// Hư từ / chữ đệm hay dính vào từ thường thành cụm giả (准备好, 直接把, 能让, 但却).
-const SPLIT_CHARS: &str = "的了着过是在我你他她它们这那就也都还又和与说道一不有个人么吗呢吧啊之而到好把却让能但被将给从向对会要想得地所为再才更最很太已连没竟便只刚";
+pub(crate) const SPLIT_CHARS: &str = "的了着过是在我你他她它们这那就也都还又和与说道一不有个人么吗呢吧啊之而到好把却让能但被将给从向对会要想得地所为再才更最很太已连没竟便只刚";
 
 const MAX_HINTS: usize = 10;
+
+/// Hai chữ liền nhau là một từ thường (dùng để biết cụm có dính chữ trước / sau thành từ khác không: 桌+子上).
+pub(crate) fn common_pair(a: char, b: char) -> bool {
+    COMMON.contains([a, b].iter().collect::<String>().as_str())
+}
+
+/// Mảnh của một từ thường dài hơn (看起 ⊂ 看起来, 来越 ⊂ 越来越, 到时 ⊂ 到时候).
+pub(crate) fn inside_common(gram: &str) -> bool {
+    static PIECES: LazyLock<HashSet<String>> = LazyLock::new(|| {
+        let mut pieces = HashSet::new();
+        for word in COMMON.iter() {
+            let chars: Vec<char> = word.chars().collect();
+            for start in 0..chars.len() {
+                for end in start + 2..=chars.len() {
+                    if end - start < chars.len() {
+                        pieces.insert(chars[start..end].iter().collect());
+                    }
+                }
+            }
+        }
+        pieces
+    });
+    PIECES.contains(gram)
+}
+
+/// Số, kể cả số + đơn vị đo (百丈, 数十丈, 三千里).
+pub(crate) fn numeric(gram: &str) -> bool {
+    let digits = "一二三四五六七八九十百千万亿两几半数";
+    let chars: Vec<char> = gram.chars().collect();
+    let body = match chars.split_last() {
+        Some((last, rest)) if !rest.is_empty() && "丈里米尺寸斤年月天日次个人名位条件块步".contains(*last) => rest,
+        _ => &chars[..],
+    };
+    body.iter().all(|c| digits.contains(*c))
+}
+
+/// Ghép từ hai mảnh thường (能+让, 准备+好, 直接+把, 感知+到): cả hai nửa đều là từ thường hoặc một hư từ.
+pub(crate) fn compound(gram: &str) -> bool {
+    let piece = |part: &[char]| {
+        let text: String = part.iter().collect();
+        (part.len() == 1 && SPLIT_CHARS.contains(part[0])) || (part.len() > 1 && COMMON.contains(text.as_str()))
+    };
+    let chars: Vec<char> = gram.chars().collect();
+    (1..chars.len()).any(|at| piece(&chars[..at]) && piece(&chars[at..]))
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -126,8 +179,8 @@ fn build(paths: &StoryPaths, files: &[std::path::PathBuf]) -> TermStats {
                 if r.len() < 3 {
                     r.insert(after);
                 }
-                let glued_left = before != '^' && COMMON.contains([before, window[0]].iter().collect::<String>().as_str());
-                let glued_right = after != '$' && COMMON.contains([window[n - 1], after].iter().collect::<String>().as_str());
+                let glued_left = before != '^' && common_pair(before, window[0]);
+                let glued_right = after != '$' && common_pair(window[n - 1], after);
                 let entry = seen.entry(key).or_default();
                 entry.0 += 1;
                 entry.1 += usize::from(glued_left || glued_right);
@@ -136,27 +189,6 @@ fn build(paths: &StoryPaths, files: &[std::path::PathBuf]) -> TermStats {
     }
     let free = |gram: &str| left.get(gram).is_some_and(|s| s.len() >= 3) && right.get(gram).is_some_and(|s| s.len() >= 3);
     let glued = |gram: &str| seen.get(gram).is_some_and(|(total, glued)| glued * 2 > *total);
-    // Mảnh của một từ thường dài hơn (看起 ⊂ 看起来, 来越 ⊂ 越来越, 到时 ⊂ 到时候).
-    let inside_common = |gram: &str| COMMON.iter().any(|word| word.len() > gram.len() && word.contains(gram));
-    // Số, kể cả số + đơn vị đo (百丈, 数十丈, 三千里).
-    let numeric = |gram: &str| {
-        let digits = "一二三四五六七八九十百千万亿两几半数";
-        let chars: Vec<char> = gram.chars().collect();
-        let body = match chars.split_last() {
-            Some((last, rest)) if !rest.is_empty() && "丈里米尺寸斤年月天日次个人名位条件块步".contains(*last) => rest,
-            _ => &chars[..],
-        };
-        body.iter().all(|c| digits.contains(*c))
-    };
-    // Ghép từ hai mảnh thường (能+让, 准备+好, 直接+把, 感知+到): cả hai nửa đều là từ thường hoặc một hư từ.
-    let piece = |part: &[char]| {
-        let text: String = part.iter().collect();
-        (part.len() == 1 && SPLIT_CHARS.contains(part[0])) || (part.len() > 1 && COMMON.contains(text.as_str()))
-    };
-    let compound = |gram: &str| {
-        let chars: Vec<char> = gram.chars().collect();
-        (1..chars.len()).any(|at| piece(&chars[..at]) && piece(&chars[at..]))
-    };
     let terms = frequent
         .iter()
         .filter(|(gram, _)| free(gram) && !glued(gram) && !numeric(gram) && !inside_common(gram) && !compound(gram))
@@ -183,7 +215,7 @@ fn load_or_build(paths: &StoryPaths) -> TermStats {
 }
 
 /// Cụm chồng mép với khoá đã có (到卫 / 以卫 với tên 卫渊): đuôi cụm là đầu khoá hoặc đầu cụm là đuôi khoá.
-fn overlaps(gram: &str, key: &str) -> bool {
+pub(crate) fn overlaps(gram: &str, key: &str) -> bool {
     if key.chars().count() < 2 {
         return false;
     }

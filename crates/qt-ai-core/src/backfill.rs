@@ -103,7 +103,7 @@ pub fn scan_keys_usage(paths: &StoryPaths, keys: &[(&str, &str)]) -> Result<Vec<
 }
 
 /// Vị trí byte các từ (chuỗi chữ cái liền nhau) trong `text`.
-fn word_spans(text: &str) -> Vec<(usize, usize)> {
+pub(crate) fn word_spans(text: &str) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut start = None;
     for (at, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
@@ -120,7 +120,7 @@ fn word_spans(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// Cụm 1–6 từ liền nhau (chỉ cách nhau dấu cách, không vắt qua dấu câu) của một dòng: (khoá thường hoá, nguyên văn).
-fn phrases(text: &str) -> Vec<(String, String)> {
+pub(crate) fn phrases(text: &str) -> Vec<(String, String)> {
     let words = word_spans(text);
     let mut out = Vec::new();
     for start in 0..words.len() {

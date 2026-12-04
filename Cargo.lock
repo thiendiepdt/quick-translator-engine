@@ -3602,6 +3602,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rusqlite",
+ "rustc-hash",
  "rustls",
  "semver",
  "serde",

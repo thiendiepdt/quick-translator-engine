@@ -50,6 +50,16 @@ pub struct Spelling {
     pub ids: Vec<String>,
 }
 
+/// Thuật ngữ bản dịch dùng nhiều cách (xem `term_drift`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LintTermDrift {
+    pub source: String,
+    /// Target glossary nếu thuật ngữ đã có mục (cách đầu tiên trong `renderings`).
+    pub glossary: Option<String>,
+    /// (cách dịch, số đoạn), cách chính trước.
+    pub renderings: Vec<(String, usize)>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LintReport {
     pub chapters: usize,
@@ -64,6 +74,8 @@ pub struct LintReport {
     pub name_variants: Vec<Vec<Spelling>>,
     /// Tên người trong glossary đọc sai họ theo bảng "Họ đọc khác âm thường" của prompt: (khoá, target, âm đúng).
     pub surname_readings: Vec<(String, String, String)>,
+    /// Thuật ngữ dịch nhiều kiểu giữa các chương (trôi giữa lượt dịch, glossary không được dùng, lệch hoa/thường).
+    pub term_drifts: Vec<LintTermDrift>,
     /// (chương, dòng hoặc tiêu đề gợi ý lời tác giả).
     pub author_notes: Vec<(String, String)>,
     /// (chương, số đoạn kết thúc bằng dấu phẩy).
@@ -249,6 +261,16 @@ pub fn run_lint(root: &Path) -> Result<LintReport> {
         }
     }
 
+    report.term_drifts = crate::term_drift::scan_term_drift(&paths, &story)?
+        .into_iter()
+        .filter(crate::term_drift::worth_reporting)
+        .map(|drift| LintTermDrift {
+            source: drift.source,
+            glossary: drift.glossary,
+            renderings: drift.renderings.into_iter().map(|r| (r.text, r.paragraphs)).collect(),
+        })
+        .collect();
+
     let mut spellings: IndexMap<String, IndexMap<String, Spelling>> = IndexMap::new();
     for chapter in &chapters {
         for paragraph in chapter.out.iter().skip(1) {
@@ -310,6 +332,7 @@ impl LintReport {
             && self.common_word_terms.is_empty()
             && self.name_variants.is_empty()
             && self.surname_readings.is_empty()
+            && self.term_drifts.is_empty()
             && self.author_notes.is_empty()
             && self.comma_end.is_empty()
             && self.lowercase_start.is_empty()
@@ -387,6 +410,18 @@ impl LintReport {
             ];
             lines.extend(self.surname_readings.iter().map(|(source, target, right)| format!("- {source}: {target} → {right}")));
             section("Họ đọc sai theo bảng họ", lines.join("\n"));
+        }
+        if !self.term_drifts.is_empty() {
+            let mut lines = vec![
+                "Thuật ngữ bản dịch dùng nhiều cách — thường do mỗi lượt dịch chọn lại cách dịch khi thuật ngữ chưa có trong glossary, hoặc chương cũ dịch trước khi có mục. `G` là mục glossary (cách đầu tiên là target). Chọn một cách rồi dùng Rà thay để thống nhất.".to_string(),
+                String::new(),
+            ];
+            lines.extend(self.term_drifts.iter().map(|drift| {
+                let parts: Vec<String> = drift.renderings.iter().map(|(text, count)| format!("{text} ×{count}")).collect();
+                let tag = if drift.glossary.is_some() { "G " } else { "" };
+                format!("- {tag}{}: {}", drift.source, parts.join(" / "))
+            }));
+            section("Thuật ngữ dịch nhiều kiểu", lines.join("\n"));
         }
         if !self.author_notes.is_empty() {
             let lines: Vec<String> = self.author_notes.iter().map(|(id, note)| format!("- {}: {note}", short_id(id))).collect();

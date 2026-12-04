@@ -45,6 +45,7 @@ pub mod idioms;
 pub mod lookup_tables;
 pub mod author_notes;
 pub mod surnames;
+pub mod term_drift;
 pub mod raw_download;
 
 pub use error::{CoreError, Result};

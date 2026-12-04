@@ -473,6 +473,94 @@ pub fn fix_glossary_drifts(
     notes
 }
 
+/// Vị trí của một chữ trong câu, xét theo ký tự đứng trước.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SentencePosition {
+    /// Đầu dòng, sau dấu kết câu, sau ngoặc kép mở hay 【「『《 của dòng hệ thống: buộc viết hoa.
+    Start,
+    /// Sau chữ, số, dấu phẩy: viết theo đúng từ.
+    Middle,
+    /// Sau : ; gạch ngang, ngoặc đơn, gạch chéo…: viết hoa hay thường đều có thể đúng.
+    Unclear,
+}
+
+pub(crate) fn sentence_position(text: &str, at: usize) -> SentencePosition {
+    match text[..at].trim_end().chars().next_back() {
+        None => SentencePosition::Start,
+        Some(c) if ".!?…“「『【《〈".contains(c) => SentencePosition::Start,
+        Some(c) if c.is_alphanumeric() || ",，、".contains(c) => SentencePosition::Middle,
+        Some(_) => SentencePosition::Unclear,
+    }
+}
+
+/// Tên glossary chỉ lệch hoa/thường (judo ↔ Judo, Cấm vệ quân giữa câu ↔ cấm vệ quân): sửa theo target, đầu câu
+/// thì viết hoa chữ đầu, chỗ không rõ đầu hay giữa câu (sau : — ( ) thì để nguyên. Chỉ xét khoá ≥2 chữ Hán không phải từ thường (不死, 太古 viết thường có thể là nghĩa thường)
+/// và đoạn có số chỗ lệch không quá số lần khoá có trong raw; cụm viết hoa toàn bộ (nhấn mạnh) giữ nguyên.
+/// Trả các cặp đã sửa `"sai → đúng"`, mỗi cặp một lần.
+pub fn fix_glossary_case(raw: &[String], translated: &mut [Option<String>], glossary: &crate::story::Glossary) -> Vec<String> {
+    let entries: Vec<(&str, &str)> = glossary
+        .iter()
+        .filter(|(group, _)| group.as_str() != "addressing" && group.as_str() != "signature_phrases")
+        .flat_map(|(_, entries)| entries.iter().map(|(source, target)| (source.trim(), target.trim())))
+        .filter(|(source, target)| {
+            han().find_iter(source).count() >= 2 && !target.is_empty() && !crate::term_hints::is_common_word(source)
+        })
+        .collect();
+    let capitalize = |text: &str| {
+        let mut chars = text.chars();
+        chars.next().map(|first| first.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+    };
+    let mut notes: Vec<String> = Vec::new();
+    for (raw_paragraph, text) in raw.iter().zip(translated.iter_mut()) {
+        let Some(text) = text else { continue };
+        for (source, target) in entries.iter().filter(|(source, _)| raw_paragraph.contains(source)) {
+            let (lower_text, lower_target) = (text.to_lowercase(), target.to_lowercase());
+            if lower_text.len() != text.len() || lower_target.len() != target.len() {
+                continue;
+            }
+            let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+            let spots: Vec<usize> = lower_text
+                .match_indices(&lower_target)
+                .map(|(at, _)| at)
+                .filter(|&at| boundary(text[..at].chars().next_back()) && boundary(text[at + target.len()..].chars().next()))
+                .collect();
+            if spots.is_empty() || spots.len() > raw_paragraph.matches(source).count() {
+                continue;
+            }
+            // Cụm trùng đúng target của mục khác có mặt trong đoạn raw là tên khác, không sửa.
+            let others: HashSet<&str> = entries
+                .iter()
+                .filter(|(other, _)| other != source && raw_paragraph.contains(other))
+                .map(|(_, other_target)| *other_target)
+                .collect();
+            let mut fixed = String::with_capacity(text.len());
+            let mut from = 0;
+            for &at in &spots {
+                let span = &text[at..at + target.len()];
+                let expected = match sentence_position(text, at) {
+                    SentencePosition::Start => capitalize(target),
+                    SentencePosition::Middle => target.to_string(),
+                    SentencePosition::Unclear => continue,
+                };
+                let shouting = span.chars().any(char::is_alphabetic) && span == span.to_uppercase() && span != lower_target;
+                if span == expected || shouting || others.contains(span) {
+                    continue;
+                }
+                fixed.push_str(&text[from..at]);
+                fixed.push_str(&expected);
+                from = at + target.len();
+                let note = format!("{span} → {expected}");
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+            }
+            fixed.push_str(&text[from..]);
+            *text = fixed;
+        }
+    }
+    notes
+}
+
 /// Rule cứng chạy trong mọi trường hợp — sót Hán tự là lỗi tuyệt đối.
 const HAN_ISSUE: &str = "CJK còn sót (chưa dịch hết!)";
 const MANDATORY_RULES: &[(&str, &str, &str)] = &[(r"\p{Script=Han}", "u", HAN_ISSUE)];

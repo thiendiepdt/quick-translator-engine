@@ -851,6 +851,19 @@ fn ten_lech_dau_glossary_khong_bat_soat_accept_tu_sua_theo_glossary() {
 }
 
 #[test]
+fn accept_tu_sua_ten_glossary_lech_hoa_thuong() {
+    let dir = story_with_glossary(
+        "他学过柔道，还会剑术。\n\n他沉默了很久没有说话。",
+        &[("柔道", "Judo")],
+        "[[1]] Hắn từng học judo, còn biết kiếm thuật.\n\n[[2]] Hắn im lặng hồi lâu không nói lời nào.",
+    );
+    let accepted = run_accept(dir.path(), "0001", true).unwrap();
+    assert!(accepted.glossary_fixes.contains(&"judo → Judo".to_string()), "{:?}", accepted.glossary_fixes);
+    let out = fs::read_to_string(&accepted.out_path).unwrap();
+    assert!(out.contains("Hắn từng học Judo, còn biết kiếm thuật."), "{out}");
+}
+
+#[test]
 fn accept_doi_tu_xung_ban_thanh_bon_tru_khi_glossary_ghi_ban() {
     let raw = "本宫要进城。\n\n本座和本喵并肩走来。\n\n他看了看文本。";
     let draft = "[[1]] Bản cung muốn vào thành.\n\n[[2]] Bản tọa và bản miêu sóng vai đi tới.\n\n[[3]] Hắn nhìn văn bản quan trọng.";

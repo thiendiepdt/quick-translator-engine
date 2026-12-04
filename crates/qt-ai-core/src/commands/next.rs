@@ -83,7 +83,13 @@ fn write_prompt_file(paths: &StoryPaths, story: &StoryConfig, id: &str, via: Via
     let base_glossary = crate::base::BaseStore::from_env().glossary(story.genre.setting);
     let cast = crate::cast::load_cast(paths);
     let parts = build_chapter_prompt_parts(&base_glossary, story, &cast, id, &source);
-    let chapter = crate::prompt::with_chapter_note(parts.chapter, &crate::titles::title_hint_for(paths, &source));
+    // Gợi ý tiêu đề + cách dịch các chương trước đã dùng cho cụm lặp chưa có trong từ điển (chống trôi giữa lượt).
+    let note = format!(
+        "{}{}",
+        crate::titles::title_hint_for(paths, &source),
+        crate::term_drift::established_note(paths, story, id, &source)
+    );
+    let chapter = crate::prompt::with_chapter_note(parts.chapter, &note);
     let unpaired = crate::prompt::chapter_unpaired(&base_glossary, story, &cast, id, &source);
     let payload = labeled_source_payload(&paragraphs_of(&source));
     // Gợi ý thuật ngữ lặp nhiều chương chưa có mục (规培, 玉简…) nối sau dòng nhân vật chưa có cặp.

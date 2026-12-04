@@ -228,6 +228,8 @@ pub fn run_accept_with(root: &Path, id: &str, force: bool, lexicon: &crate::vn_l
     let merged_glossary = crate::prompt::merge_story_glossary(&base_glossary, Some(&story));
     let mut parsed = draft.parsed.clone();
     let mut glossary_fixes = fix_glossary_drifts(&draft.paragraphs, &mut parsed, &merged_glossary);
+    // Lệch hoa/thường giữa câu (judo ↔ Judo) cũng theo glossary.
+    glossary_fixes.extend(crate::check::fix_glossary_case(&draft.paragraphs, &mut parsed, &merged_glossary));
     let glossary_path = work_file(&paths, id, WorkKind::Glossary);
     // Đề xuất hỏng → bỏ qua, không chặn accept.
     let mut entries: Value = if glossary_path.exists() {
