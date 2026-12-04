@@ -1,14 +1,14 @@
 # Có gì mới
 
-## Chưa phát hành
-- Lời tác giả không còn lọt vào bản dịch. Chương toàn lời tác giả (xin nghỉ, cảm ngôn lên kệ, thông báo truyện mới…) được tự chuyển sang **Bỏ qua**; nếu app nhận nhầm, bấm dịch lại chương đó thì app dịch như thường. Khối xin phiếu, PS, "(本章完)" ở cuối chương được cắt khỏi raw trước khi dịch, phần bị cắt lưu trong thư mục `notes/` của truyện để xem lại.
-- Tên người khai sai âm họ theo bảng họ của luật dịch (段 là Đoàn, không phải Đoạn; 单 Thiện, 从 Tòng…) được tự sửa lúc chốt chương, cả trong bản dịch lẫn glossary. Riêng truyện mà glossary đã có người cùng họ đọc khác thì app giữ nguyên để cả truyện nhất quán; lệnh `qt-ai lint` liệt kê các mục glossary như vậy để sửa một lượt.
-- Sửa lỗi tiêu đề dạng khoảng số bị mất gạch nối (raw "2005-2013" thành "2005 2013").
-- Thuật ngữ lặp lại nhiều chương nhưng chưa có trong glossary không còn bị dịch mỗi đợt một kiểu (như 王后 lúc "vương hậu" lúc "hoàng hậu", 刑警 lúc "hình cảnh" lúc "cảnh sát hình sự"). Khi dịch chương mới, app nhắc lại cách các chương trước đã dịch những cụm này. Cả hai động cơ đều áp dụng, người dùng không cần làm gì.
-- Chữ viết hoa/thường lệch glossary được tự sửa lúc chốt chương. Tên người viết thường được viết hoa lại (như "Ba Tư không" thành "Ba Tư Không", "chung linh" thành "Chung Linh"). Thuật ngữ khác viết hoa thừa giữa câu được đưa về đúng glossary (như "Cấm vệ quân" thành "cấm vệ quân"). Chữ đầu câu vẫn viết hoa.
-- Tab Glossary: mục mới khác cách dịch ở các chương trước giờ hiện luôn cách dịch cũ app đoán được (như "dân chài" ↔ "ngư hộ") và cho chọn **Giữ cách cũ** (glossary đổi về cách cũ, rà thay ở các chương mới) hoặc dùng cách mới rà chương cũ; Rà chương cũ thay cả chữ viết hoa đầu câu.
-- Sửa lỗi phiên agy dừng giữa chừng vì bộ kiểm báo oan tên có dấu câu (như "Honkai: Star Rail", "Portgas D. Ace") viết đúng y từ điển vẫn bị coi là sai; agent cũng không còn dừng lượt để hỏi khi gặp vi phạm báo nhầm mà check lại, hết vòng soát chương tự chốt kèm cảnh báo.
+## 1.0.39 — 2026-12-04
+- Lời tác giả (xin phiếu, xin nghỉ, cảm ngôn lên kệ…) không còn lọt vào bản dịch: chương toàn lời tác giả tự chuyển sang **Bỏ qua**, khối xin phiếu, PS cuối chương được cắt trước khi dịch. Nếu app nhận nhầm, bấm dịch lại chương đó là app dịch như thường; phần bị cắt lưu trong thư mục `notes/` của truyện để xem lại.
+- Thuật ngữ lặp lại nhiều chương mà chưa có trong glossary không còn bị mỗi đợt dịch một kiểu (như 王后 lúc "vương hậu" lúc "hoàng hậu"): khi dịch chương mới, app nhắc cách các chương trước đã dùng. Áp dụng cho cả agy lẫn API key, không cần làm gì thêm.
 - Bản dịch nhất quán hơn giữa các lượt agy: hậu tố lặp ở tiêu đề (như "(tuyến if đại học)") giữ đúng cách đã dịch ở chương trước, tuyến if / ngoại truyện dài được khai cặp xưng hô riêng nên không đổi "tớ"/"tôi" giữa chừng; ghi chú sửa bài của tác giả ("sửa nhẹ đoạn kết"…) tự bỏ khỏi tiêu đề.
+- Họ đọc khác âm thường được tự sửa lúc chốt chương, cả trong bản dịch lẫn glossary: 段 là Đoàn (không phải Đoạn), 单 là Thiện, 从 là Tòng… Truyện mà glossary đã có người cùng họ đọc theo cách khác thì giữ nguyên để cả truyện nhất quán.
+- Chữ hoa/thường lệch glossary được tự sửa lúc chốt chương: tên người viết thường được viết hoa lại ("chung linh" thành "Chung Linh"), thuật ngữ viết hoa thừa giữa câu được đưa về đúng glossary ("Cấm vệ quân" thành "cấm vệ quân").
+- Tab Glossary: mục mới khác cách dịch ở các chương trước giờ hiện luôn cách dịch cũ (như "dân chài" ↔ "ngư hộ") để chọn **Giữ cách cũ** hoặc dùng cách mới và rà chương cũ; Rà chương cũ thay cả chữ viết hoa đầu câu.
+- Sửa lỗi phiên agy dừng giữa chừng vì báo oan tên có dấu câu viết đúng y từ điển (như "Honkai: Star Rail", "Portgas D. Ace"); gặp vi phạm báo nhầm thì agent check lại thay vì dừng lượt để hỏi.
+- Sửa lỗi tiêu đề dạng khoảng số bị mất gạch nối (raw "2005-2013" thành "2005 2013").
 
 ## 1.0.38 — 2026-12-02
 - Cài đặt → Giao diện có ô **Bấm X thì thu xuống khay hệ thống**. Mặc định tắt: bấm X vẫn tắt hẳn app như trước. Bật thì bấm X chỉ ẩn cửa sổ xuống khay ở góc phải thanh tác vụ, truyện đang dịch vẫn chạy tiếp; bấm icon ở khay để mở lại, chuột phải vào icon → **Thoát** để tắt hẳn (đang dịch thì app hỏi **Dừng và đóng** như khi bấm X). Mở app lần nữa lúc đang ẩn ở khay thì cửa sổ cũ hiện lên. Icon khay chỉ có từ lần ẩn đầu tiên và mất đi khi tắt ô này.
