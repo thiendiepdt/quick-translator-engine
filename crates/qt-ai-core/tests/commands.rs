@@ -427,6 +427,49 @@ fn next_het_hang_doi_thi_bao() {
     assert!(matches!(err, CoreError::InvalidState(ref m) if m.to_lowercase().contains("không còn chương")));
 }
 
+#[test]
+fn next_bo_qua_chuong_toan_loi_tac_gia_va_cat_khoi_cuoi_chuong() {
+    // Review 9 truyện 2026-12-04: lời tác giả (xin phiếu, xin nghỉ, cảm ngôn lên kệ) dịch ra rồi lọt vào bản phát hành.
+    let dir = make_story_dir(&[
+        ("0001", "第1章 上架感言\n\n这本书写了一个多月，明日总算要上架了。\n\n感谢书友们的支持，求首订！"),
+        ("0002", "第2章 出关\n\n叶凡缓缓睁开双眼。\n\n他一步踏出，天地变色。\n\n（本章完）\n\nPS：爆更两章！求推荐票！"),
+    ]);
+    run_init(dir.path(), "qt-ai").unwrap();
+    let paths = story_paths(dir.path());
+    let result = run_next(dir.path()).unwrap();
+    assert_eq!(result.chapter_id, "0002");
+    let state = load_state(&paths).unwrap();
+    let skipped = &state.chapters["0001"];
+    assert_eq!(skipped.status, ChapterStatus::Skipped);
+    assert!(skipped.reason.as_deref().unwrap().contains("Lời tác giả"));
+    // Khối cuối chương cắt khỏi raw (prompt không còn), phần cắt lưu notes/ để xem lại.
+    let raw = fs::read_to_string(dir.path().join("raw/0002.txt")).unwrap();
+    assert_eq!(raw, "第2章 出关\n\n叶凡缓缓睁开双眼。\n\n他一步踏出，天地变色。\n");
+    // Phần riêng của chương (raw đánh nhãn) không còn khối lời tác giả; phần luật vẫn nhắc 本章完 làm ví dụ.
+    assert!(!result.chapter_text.contains("本章完") && !result.chapter_text.contains("推荐票"));
+    let notes = fs::read_to_string(dir.path().join("notes/0002.txt")).unwrap();
+    assert!(notes.contains("（本章完）") && notes.contains("PS：爆更两章"));
+}
+
+#[test]
+fn next_hang_doi_chi_con_chuong_loi_tac_gia_thi_bao_het() {
+    let dir = make_story_dir(&[("0001", "请假\n\n今天家里有事，断更一天，明天加更补上，书友们见谅。")]);
+    run_init(dir.path(), "qt-ai").unwrap();
+    let err = run_next(dir.path()).unwrap_err();
+    assert!(matches!(err, CoreError::InvalidState(ref m) if m.to_lowercase().contains("không còn chương")));
+    assert_eq!(load_state(&story_paths(dir.path())).unwrap().chapters["0001"].status, ChapterStatus::Skipped);
+}
+
+#[test]
+fn next_chuong_loi_tac_gia_nguoi_dung_dua_lai_hang_doi_thi_dich() {
+    // Nhận nhầm thì người dùng "Dịch lại" chương đã bỏ qua: lần này phát cho model, không bỏ qua lần nữa.
+    let dir = make_story_dir(&[("0001", "请假\n\n今天家里有事，断更一天，明天加更补上，书友们见谅。")]);
+    run_init(dir.path(), "qt-ai").unwrap();
+    assert!(run_next(dir.path()).is_err());
+    run_retry(dir.path(), "0001").unwrap();
+    assert_eq!(run_next(dir.path()).unwrap().chapter_id, "0001");
+}
+
 const RAW2: &str = "赵静文抬头看向远方的高塔。\n\n她沉默了很久没有说话。";
 const GOOD_DRAFT: &str =
     "[[1]] Triệu Tĩnh Văn ngẩng đầu nhìn về phía tòa tháp cao nơi xa.\n\n[[2]] Nàng im lặng hồi lâu không nói lời nào.";
@@ -442,6 +485,51 @@ fn story_with_draft(draft: &str, glossary_json: Option<&str>) -> TempDir {
         fs::write(work_file(&paths, "0001", WorkKind::Glossary), json).unwrap();
     }
     dir
+}
+
+const RAW_HO_DOAN: &str = "段正鸿抬头看向远方的高塔。\n\n他沉默了很久没有说话。";
+const DRAFT_HO_DOAN: &str =
+    "[[1]] Đoạn Chính Hồng ngẩng đầu nhìn về phía tòa tháp cao nơi xa.\n\n[[2]] Hắn im lặng hồi lâu không nói lời nào.";
+
+/// init + next + bản nháp khai tên 段正鸿 đọc họ sai (Đoạn).
+fn story_with_wrong_surname() -> TempDir {
+    let dir = make_story_dir(&[("0001", RAW_HO_DOAN)]);
+    run_init(dir.path(), "qt-ai").unwrap();
+    run_next(dir.path()).unwrap();
+    let paths = story_paths(dir.path());
+    fs::write(work_file(&paths, "0001", WorkKind::Draft), DRAFT_HO_DOAN).unwrap();
+    fs::write(
+        work_file(&paths, "0001", WorkKind::Glossary),
+        r#"{"entries":[{"source":"段正鸿","target":"Đoạn Chính Hồng","category":"names"}]}"#,
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn accept_sua_ho_doc_sai_theo_bang_ca_ban_dich_lan_glossary() {
+    // Bảng "Họ đọc khác âm thường": 段 là Đoàn. Tên mới khai Đoạn → sửa trước khi ghi out và học vào glossary.
+    let dir = story_with_wrong_surname();
+    let paths = story_paths(dir.path());
+    let result = run_accept(dir.path(), "0001", false).unwrap();
+    let out = fs::read_to_string(dir.path().join("out/0001.txt")).unwrap();
+    assert!(out.starts_with("Đoàn Chính Hồng ngẩng đầu") && !out.contains("Đoạn"), "{out}");
+    assert_eq!(load_story_config(&paths).unwrap().glossary["names"]["段正鸿"], "Đoàn Chính Hồng");
+    assert!(result.glossary_fixes.iter().any(|fix| fix.contains("Đoạn Chính Hồng → Đoàn Chính Hồng")), "{:?}", result.glossary_fixes);
+}
+
+#[test]
+fn accept_giu_ho_theo_glossary_cua_truyen_khi_truyen_da_chon_cach_doc() {
+    // Glossary của truyện đã có người cùng họ đọc Đoạn: giữ nhất quán trong truyện (lint báo để người dùng sửa cả loạt).
+    let dir = story_with_wrong_surname();
+    let paths = story_paths(dir.path());
+    let mut story = load_story_config(&paths).unwrap();
+    story.glossary.entry("names".to_string()).or_default().insert("段誉".to_string(), "Đoạn Dự".to_string());
+    save_story_config(&paths, &story).unwrap();
+    let result = run_accept(dir.path(), "0001", false).unwrap();
+    let out = fs::read_to_string(dir.path().join("out/0001.txt")).unwrap();
+    assert!(out.starts_with("Đoạn Chính Hồng"), "{out}");
+    assert!(result.glossary_fixes.is_empty(), "{:?}", result.glossary_fixes);
 }
 
 #[test]
@@ -886,10 +974,12 @@ fn accept_khong_hoc_ten_moi_trai_am_ho_da_chot() {
     let paths = story_paths(dir.path());
     fs::write(work_file(&paths, "0001", WorkKind::Glossary), glossary).unwrap();
     let result = run_accept(dir.path(), "0001", false).unwrap();
-    assert_eq!(result.added_glossary, 1);
+    // 段 nằm trong bảng họ của prompt: tên khai Đoạn được sửa thành Đoàn (cả out) rồi mới học.
+    assert_eq!(result.added_glossary, 2);
     let story = load_story_config(&paths).unwrap();
     assert_eq!(story.glossary["names"]["段正淳"], "Đoàn Chính Thuần");
-    assert!(!story.glossary["names"].contains_key("段延庆"), "段 đã chốt Đoàn, không học Đoạn");
+    assert_eq!(story.glossary["names"]["段延庆"], "Đoàn Duyên Khánh");
+    assert!(fs::read_to_string(&result.out_path).unwrap().contains("nhìn về phía Đoàn Duyên Khánh"));
 }
 
 #[test]

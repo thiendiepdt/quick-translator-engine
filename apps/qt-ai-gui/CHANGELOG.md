@@ -1,6 +1,9 @@
 # Có gì mới
 
 ## Chưa phát hành
+- Lời tác giả không còn lọt vào bản dịch. Chương toàn lời tác giả (xin nghỉ, cảm ngôn lên kệ, thông báo truyện mới…) được tự chuyển sang **Bỏ qua**; nếu app nhận nhầm, bấm dịch lại chương đó thì app dịch như thường. Khối xin phiếu, PS, "(本章完)" ở cuối chương được cắt khỏi raw trước khi dịch, phần bị cắt lưu trong thư mục `notes/` của truyện để xem lại.
+- Tên người khai sai âm họ theo bảng họ của luật dịch (段 là Đoàn, không phải Đoạn; 单 Thiện, 从 Tòng…) được tự sửa lúc chốt chương, cả trong bản dịch lẫn glossary. Riêng truyện mà glossary đã có người cùng họ đọc khác thì app giữ nguyên để cả truyện nhất quán; lệnh `qt-ai lint` liệt kê các mục glossary như vậy để sửa một lượt.
+- Sửa lỗi tiêu đề dạng khoảng số bị mất gạch nối (raw "2005-2013" thành "2005 2013").
 - Tab Glossary: mục mới khác cách dịch ở các chương trước giờ hiện luôn cách dịch cũ app đoán được (như "dân chài" ↔ "ngư hộ") và cho chọn **Giữ cách cũ** (glossary đổi về cách cũ, rà thay ở các chương mới) hoặc dùng cách mới rà chương cũ; Rà chương cũ thay cả chữ viết hoa đầu câu.
 - Sửa lỗi phiên agy dừng giữa chừng vì bộ kiểm báo oan tên có dấu câu (như "Honkai: Star Rail", "Portgas D. Ace") viết đúng y từ điển vẫn bị coi là sai; agent cũng không còn dừng lượt để hỏi khi gặp vi phạm báo nhầm mà check lại, hết vòng soát chương tự chốt kèm cảnh báo.
 - Bản dịch nhất quán hơn giữa các lượt agy: hậu tố lặp ở tiêu đề (như "(tuyến if đại học)") giữ đúng cách đã dịch ở chương trước, tuyến if / ngoại truyện dài được khai cặp xưng hô riêng nên không đổi "tớ"/"tôi" giữa chừng; ghi chú sửa bài của tác giả ("sửa nhẹ đoạn kết"…) tự bỏ khỏi tiêu đề.

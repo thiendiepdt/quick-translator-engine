@@ -147,6 +147,7 @@ fn has_phrase(line: &str, phrase: &str) -> bool {
 ///   thiếu, đồng thời hiếm ở các đoạn không có `key` của cùng các chương (điểm = tỉ lệ khớp − tỉ lệ ở đoạn khác
 ///   ≥ 0,5). Khoá ≥2 chữ Hán mà `target` ≥2 từ thì cụm phải ≥2 từ (chữ rời "dân", "tu" không phải cách dịch).
 ///   Điểm gần bằng thì lấy cụm dài hơn ("dân chài" hơn "chài"). Cụm nằm trong `target` không tính.
+///
 /// Không đủ chắc → None (người dùng tự gõ cụm sai như trước).
 pub fn guess_old_rendering(paths: &StoryPaths, key: &str, target: &str) -> Result<Option<String>> {
     use std::collections::{HashMap, HashSet};

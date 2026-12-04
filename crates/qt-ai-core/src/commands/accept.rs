@@ -146,6 +146,59 @@ fn queue_similar(paths: &StoryPaths, glossary: &crate::story::Glossary, pairs: &
     Ok(notes)
 }
 
+/// Mục đề xuất (`work/<id>.glossary.json`) dạng `{source, target, category}` trong mảng `entries` hoặc mảng trơn.
+fn proposed_items(entries: &mut Value) -> impl Iterator<Item = &mut serde_json::Map<String, Value>> {
+    let items = match entries {
+        Value::Object(envelope) => envelope.get_mut("entries"),
+        other => Some(other),
+    };
+    items.and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut)
+}
+
+/// Tên người mới khai đọc sai họ theo bảng "Họ đọc khác âm thường" của prompt (段 → Đoạn): sửa target đề xuất và mọi
+/// chỗ tên đó trong bản nháp trước khi ghi out. Glossary của truyện đã có người cùng họ đọc theo âm ấy (đã chọn, hoặc
+/// đã học sai từ trước) thì giữ cho nhất quán — lint báo các mục đó để người dùng sửa cả loạt.
+fn fix_surnames(
+    entries: &mut Value,
+    parsed: &mut [Option<String>],
+    glossary: &TranslationGlossary,
+    rules: &[crate::surnames::SurnameRule],
+) -> Vec<String> {
+    use crate::surnames::{fix_name_target, replace_name};
+    if rules.is_empty() {
+        return vec![];
+    }
+    let names = glossary.get("names");
+    let kept: Vec<&str> = names
+        .into_iter()
+        .flatten()
+        .filter(|(source, target)| fix_name_target(rules, source, target).is_some())
+        .filter_map(|(source, _)| rules.iter().find(|rule| source.starts_with(&rule.han)).map(|rule| rule.han.as_str()))
+        .collect();
+    let mut fixes = Vec::new();
+    for item in proposed_items(entries) {
+        let category = item.get("category").and_then(Value::as_str).unwrap_or("names");
+        let (Some(source), Some(target)) = (item.get("source").and_then(Value::as_str), item.get("target").and_then(Value::as_str))
+        else {
+            continue;
+        };
+        let (source, target) = (source.trim(), target.trim().to_string());
+        if category != "names" || names.is_some_and(|group| group.contains_key(source)) || kept.iter().any(|han| source.starts_with(han)) {
+            continue;
+        }
+        let Some(right) = fix_name_target(rules, source, &target) else { continue };
+        for paragraph in parsed.iter_mut().flatten() {
+            let (text, count) = replace_name(paragraph, &target, &right);
+            if count > 0 {
+                *paragraph = text;
+            }
+        }
+        item.insert("target".to_string(), Value::String(right.clone()));
+        fixes.push(format!("{target} → {right}"));
+    }
+    fixes
+}
+
 pub fn run_accept(root: &Path, id: &str, force: bool) -> Result<AcceptResult> {
     let lexicon = crate::vn_lexicon::Lexicon::load(&crate::base::BaseStore::from_env());
     run_accept_with(root, id, force, &lexicon)
@@ -174,7 +227,16 @@ pub fn run_accept_with(root: &Path, id: &str, force: bool, lexicon: &crate::vn_l
     let base_glossary = crate::base::BaseStore::from_env().glossary(chapter_genre.setting);
     let merged_glossary = crate::prompt::merge_story_glossary(&base_glossary, Some(&story));
     let mut parsed = draft.parsed.clone();
-    let glossary_fixes = fix_glossary_drifts(&draft.paragraphs, &mut parsed, &merged_glossary);
+    let mut glossary_fixes = fix_glossary_drifts(&draft.paragraphs, &mut parsed, &merged_glossary);
+    let glossary_path = work_file(&paths, id, WorkKind::Glossary);
+    // Đề xuất hỏng → bỏ qua, không chặn accept.
+    let mut entries: Value = if glossary_path.exists() {
+        serde_json::from_str::<Value>(&read_text(&glossary_path)?).unwrap_or(Value::Array(vec![]))
+    } else {
+        Value::Array(vec![])
+    };
+    let surname_rules = crate::surnames::surname_rules(crate::prompt::base_prompt(&chapter_genre));
+    glossary_fixes.extend(fix_surnames(&mut entries, &mut parsed, &merged_glossary, &surname_rules));
     // Tự xưng 本 + danh xưng một âm `bổn` (model đọc lẫn bản/bổn); glossary của truyện cố ý ghi `bản X` thì giữ.
     let keep = crate::self_ref::glossary_keeps(
         merged_glossary
@@ -234,15 +296,11 @@ pub fn run_accept_with(root: &Path, id: &str, force: bool, lexicon: &crate::vn_l
     let mut added_glossary = 0;
     let mut cast_notes = Vec::new();
     let mut pending_notes = Vec::new();
-    let glossary_path = work_file(&paths, id, WorkKind::Glossary);
     if glossary_path.exists() && resolve_auto_glossary_enabled(story.auto_glossary, true) {
-        // Đề xuất hỏng → bỏ qua, không chặn accept.
-        let mut entries: Value = serde_json::from_str::<Value>(&read_text(&glossary_path)?)
-            .map(|envelope| match envelope.get("entries") {
-                Some(entries) => entries.clone(),
-                None => envelope,
-            })
-            .unwrap_or(Value::Array(vec![]));
+        let mut entries = match entries {
+            Value::Object(mut envelope) if envelope.contains_key("entries") => envelope.remove("entries").unwrap_or_default(),
+            other => other,
+        };
         // Cặp xưng hô khai theo bản nháp (trước khi đổi tự xưng) — học vào phải khớp `bổn` như out.
         crate::self_ref::bon_in_addressing(&mut entries);
         let raw = read_raw_chapter(&paths, id)?;

@@ -261,6 +261,19 @@ fn raw_tan_giang_ngoac_vuong_la_danh_so_chuong() {
     assert_eq!(parse_source_title("【5】 夜雨").expect("là tiêu đề").number, Some(5));
 }
 
+#[test]
+fn khoang_so_trong_tieu_de_khong_phai_duoi_so_phan() {
+    // Homelander ch41 "2005-2013": "-2013" bị coi là đuôi phần, khoá "2005", bản dịch thành "2005 2013".
+    use qt_ai_core::titles::{parse_source_title, Tail};
+    let range = parse_source_title("第41章 2005-2013").expect("là tiêu đề");
+    assert_eq!((range.name.as_str(), range.tail), ("2005-2013", Tail::None));
+    let dates = parse_source_title("第42章 1998.7.12").expect("là tiêu đề");
+    assert_eq!((dates.name.as_str(), dates.tail), ("1998.7.12", Tail::None));
+    // Đuôi phần thật vẫn tách.
+    let part = parse_source_title("第43章 血战-2").expect("là tiêu đề");
+    assert_eq!((part.name.as_str(), part.tail), ("血战", Tail::Number { n: 2, bracket: false }));
+}
+
 /// Sổ tiêu đề với các mục `tên gốc → tên đã dịch`, cho các test gợi ý tiêu đề.
 fn book_story(entries: &[(&str, &str)]) -> (tempfile::TempDir, StoryPaths) {
     common::isolate_base();

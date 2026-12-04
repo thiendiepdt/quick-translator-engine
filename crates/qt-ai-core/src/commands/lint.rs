@@ -62,6 +62,8 @@ pub struct LintReport {
     pub common_word_terms: Vec<CommonWordTerm>,
     /// Mỗi nhóm: các cách viết của cùng một tên chỉ khác dấu, nhiều lần nhất trước.
     pub name_variants: Vec<Vec<Spelling>>,
+    /// Tên người trong glossary đọc sai họ theo bảng "Họ đọc khác âm thường" của prompt: (khoá, target, âm đúng).
+    pub surname_readings: Vec<(String, String, String)>,
     /// (chương, dòng hoặc tiêu đề gợi ý lời tác giả).
     pub author_notes: Vec<(String, String)>,
     /// (chương, số đoạn kết thúc bằng dấu phẩy).
@@ -240,6 +242,13 @@ pub fn run_lint(root: &Path) -> Result<LintReport> {
         }
     }
 
+    let rules = crate::surnames::surname_rules(crate::prompt::base_prompt(&story.genre));
+    for (source, target) in story.glossary.get("names").into_iter().flatten() {
+        if let Some(right) = crate::surnames::fix_name_target(&rules, source.trim(), target.trim()) {
+            report.surname_readings.push((source.trim().to_string(), target.trim().to_string(), right));
+        }
+    }
+
     let mut spellings: IndexMap<String, IndexMap<String, Spelling>> = IndexMap::new();
     for chapter in &chapters {
         for paragraph in chapter.out.iter().skip(1) {
@@ -300,6 +309,7 @@ impl LintReport {
             && self.title_series.is_empty()
             && self.common_word_terms.is_empty()
             && self.name_variants.is_empty()
+            && self.surname_readings.is_empty()
             && self.author_notes.is_empty()
             && self.comma_end.is_empty()
             && self.lowercase_start.is_empty()
@@ -369,6 +379,14 @@ impl LintReport {
                 })
                 .collect();
             section("Tên lệch dấu giữa các chương", lines.join("\n"));
+        }
+        if !self.surname_readings.is_empty() {
+            let mut lines = vec![
+                "Bảng \"Họ đọc khác âm thường\" của prompt đọc họ khác âm từ thường (段 Đoàn, không phải Đoạn). Sửa mục glossary rồi dùng Rà thay để sửa các chương đã dịch.".to_string(),
+                String::new(),
+            ];
+            lines.extend(self.surname_readings.iter().map(|(source, target, right)| format!("- {source}: {target} → {right}")));
+            section("Họ đọc sai theo bảng họ", lines.join("\n"));
         }
         if !self.author_notes.is_empty() {
             let lines: Vec<String> = self.author_notes.iter().map(|(id, note)| format!("- {}: {note}", short_id(id))).collect();

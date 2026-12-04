@@ -137,6 +137,11 @@ fn split_tail(rest: &str) -> (String, Tail, bool) {
         if name.is_empty() {
             continue;
         }
+        // Số nối với số trước nó là khoảng / ngày tháng (`2005-2013`, `1998.7.12`), không phải đuôi phần.
+        let joined = name.ends_with(|c: char| c.is_ascii_digit() || ('０'..='９').contains(&c) || c == '.');
+        if !bracket && joined {
+            continue;
+        }
         if let Some(tail) = tail_of(&caps[1], bracket) {
             return (name.to_string(), tail, bare_word);
         }

@@ -62,7 +62,8 @@ fn story() -> tempfile::TempDir {
     let story_json = root.join("story.json");
     let mut story: serde_json::Value = serde_json::from_str(&fs::read_to_string(&story_json).unwrap()).unwrap();
     story["glossary"]["common"] = serde_json::json!({ "阳光": "Ánh Dương" });
-    story["glossary"]["names"] = serde_json::json!({ "何言洲": "Hà Ngôn Châu", "张黎": "Trương Lê", "张丽": "Trương Lệ" });
+    story["glossary"]["names"] =
+        serde_json::json!({ "何言洲": "Hà Ngôn Châu", "张黎": "Trương Lê", "张丽": "Trương Lệ", "段延庆": "Đoạn Duyên Khánh" });
     fs::write(&story_json, serde_json::to_string_pretty(&story).unwrap()).unwrap();
     run_sync_progress(root).unwrap();
     dir
@@ -100,11 +101,17 @@ fn lint_bat_loi_ca_truyen() {
     let notes: Vec<&str> = report.author_notes.iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(notes, vec!["0004", "0005"]);
 
+    // Bảng "Họ đọc khác âm thường" của prompt: 段 là Đoàn — glossary học sai thì cả truyện sai theo.
+    assert_eq!(
+        report.surname_readings,
+        vec![("段延庆".to_string(), "Đoạn Duyên Khánh".to_string(), "Đoàn Duyên Khánh".to_string())]
+    );
+
     assert_eq!(report.comma_end, vec![("0003".to_string(), 1)]);
     assert_eq!(report.lowercase_start, vec![("0003".to_string(), 2), ("0004".to_string(), 1)]);
 
     let markdown = report.to_markdown();
-    for heading in ["Chữ Hán", "Số đoạn", "Ngoặc kép thẳng", "Tiêu đề", "trùng từ thường", "Tên lệch dấu", "Lời tác giả", "Trình bày"] {
+    for heading in ["Chữ Hán", "Số đoạn", "Ngoặc kép thẳng", "Tiêu đề", "trùng từ thường", "Tên lệch dấu", "Họ đọc sai", "Lời tác giả", "Trình bày"] {
         assert!(markdown.contains(heading), "thiếu mục {heading}:\n{markdown}");
     }
 }
