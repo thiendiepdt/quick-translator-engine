@@ -493,19 +493,29 @@ pub(crate) fn sentence_position(text: &str, at: usize) -> SentencePosition {
     }
 }
 
-/// Tên glossary chỉ lệch hoa/thường (judo ↔ Judo, Cấm vệ quân giữa câu ↔ cấm vệ quân): sửa theo target, đầu câu
-/// thì viết hoa chữ đầu, chỗ không rõ đầu hay giữa câu (sau : — ( ) thì để nguyên. Chỉ xét khoá ≥2 chữ Hán không phải từ thường (不死, 太古 viết thường có thể là nghĩa thường)
-/// và đoạn có số chỗ lệch không quá số lần khoá có trong raw; cụm viết hoa toàn bộ (nhấn mạnh) giữ nguyên.
+/// Tên glossary chỉ lệch hoa/thường (Ba Tư không ↔ Ba Tư Không, Cấm vệ quân giữa câu ↔ cấm vệ quân): sửa theo
+/// target, đầu câu thì viết hoa chữ đầu, chỗ không rõ đầu hay giữa câu (sau : — ( ) thì để nguyên. Chữ thường chỉ
+/// được nâng thành hoa với tên người (nhóm names): mục khác viết thường có thể là nghĩa thường (恶贯满盈 là biệt hiệu
+/// "Ác Quán Mãn Doanh" nhưng 恶贯满盈的段正鸿 là thành ngữ). Chỉ xét khoá ≥2 chữ Hán không phải từ thường (不死,
+/// 太古 viết thường có thể là nghĩa thường) và đoạn có số chỗ lệch không quá số lần khoá có trong raw; cụm viết hoa
+/// toàn bộ (nhấn mạnh) giữ nguyên.
 /// Trả các cặp đã sửa `"sai → đúng"`, mỗi cặp một lần.
 pub fn fix_glossary_case(raw: &[String], translated: &mut [Option<String>], glossary: &crate::story::Glossary) -> Vec<String> {
-    let entries: Vec<(&str, &str)> = glossary
+    // (khoá, target, là tên người).
+    let entries: Vec<(&str, &str, bool)> = glossary
         .iter()
         .filter(|(group, _)| group.as_str() != "addressing" && group.as_str() != "signature_phrases")
-        .flat_map(|(_, entries)| entries.iter().map(|(source, target)| (source.trim(), target.trim())))
-        .filter(|(source, target)| {
+        .flat_map(|(group, entries)| {
+            entries.iter().map(move |(source, target)| (source.trim(), target.trim(), group.as_str() == "names"))
+        })
+        .filter(|(source, target, _)| {
             han().find_iter(source).count() >= 2 && !target.is_empty() && !crate::term_hints::is_common_word(source)
         })
         .collect();
+    // Chữ thường được nâng thành hoa ở vị trí nào (bỏ qua chữ đầu khi đứng đầu câu).
+    let raises = |span: &str, expected: &str, from: usize| {
+        span.chars().zip(expected.chars()).skip(from).any(|(have, want)| have.is_lowercase() && want.is_uppercase())
+    };
     let capitalize = |text: &str| {
         let mut chars = text.chars();
         chars.next().map(|first| first.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
@@ -513,7 +523,7 @@ pub fn fix_glossary_case(raw: &[String], translated: &mut [Option<String>], glos
     let mut notes: Vec<String> = Vec::new();
     for (raw_paragraph, text) in raw.iter().zip(translated.iter_mut()) {
         let Some(text) = text else { continue };
-        for (source, target) in entries.iter().filter(|(source, _)| raw_paragraph.contains(source)) {
+        for (source, target, name) in entries.iter().filter(|(source, _, _)| raw_paragraph.contains(source)) {
             let (lower_text, lower_target) = (text.to_lowercase(), target.to_lowercase());
             if lower_text.len() != text.len() || lower_target.len() != target.len() {
                 continue;
@@ -530,20 +540,24 @@ pub fn fix_glossary_case(raw: &[String], translated: &mut [Option<String>], glos
             // Cụm trùng đúng target của mục khác có mặt trong đoạn raw là tên khác, không sửa.
             let others: HashSet<&str> = entries
                 .iter()
-                .filter(|(other, _)| other != source && raw_paragraph.contains(other))
-                .map(|(_, other_target)| *other_target)
+                .filter(|(other, _, _)| other != source && raw_paragraph.contains(other))
+                .map(|(_, other_target, _)| *other_target)
                 .collect();
             let mut fixed = String::with_capacity(text.len());
             let mut from = 0;
             for &at in &spots {
                 let span = &text[at..at + target.len()];
-                let expected = match sentence_position(text, at) {
+                let position = sentence_position(text, at);
+                let expected = match position {
                     SentencePosition::Start => capitalize(target),
                     SentencePosition::Middle => target.to_string(),
                     SentencePosition::Unclear => continue,
                 };
                 let shouting = span.chars().any(char::is_alphabetic) && span == span.to_uppercase() && span != lower_target;
-                if span == expected || shouting || others.contains(span) {
+                // Chỉ tên người mới chắc chắn phải viết hoa; mục khác (恶贯满盈 vừa là biệt hiệu vừa là thành ngữ
+                // thường) chỉ hạ chữ hoa thừa giữa câu, và viết hoa chữ đầu câu.
+                let skip_first = usize::from(position == SentencePosition::Start);
+                if span == expected || shouting || others.contains(span) || (!name && raises(span, &expected, skip_first)) {
                     continue;
                 }
                 fixed.push_str(&text[from..at]);

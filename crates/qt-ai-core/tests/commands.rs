@@ -853,14 +853,14 @@ fn ten_lech_dau_glossary_khong_bat_soat_accept_tu_sua_theo_glossary() {
 #[test]
 fn accept_tu_sua_ten_glossary_lech_hoa_thuong() {
     let dir = story_with_glossary(
-        "他学过柔道，还会剑术。\n\n他沉默了很久没有说话。",
-        &[("柔道", "Judo")],
-        "[[1]] Hắn từng học judo, còn biết kiếm thuật.\n\n[[2]] Hắn im lặng hồi lâu không nói lời nào.",
+        "巴司空笑了笑，转身离开。\n\n他沉默了很久没有说话。",
+        &[("巴司空", "Ba Tư Không")],
+        "[[1]] Lúc ấy Ba Tư không cười cười, quay người rời đi.\n\n[[2]] Hắn im lặng hồi lâu không nói lời nào.",
     );
     let accepted = run_accept(dir.path(), "0001", true).unwrap();
-    assert!(accepted.glossary_fixes.contains(&"judo → Judo".to_string()), "{:?}", accepted.glossary_fixes);
+    assert!(accepted.glossary_fixes.contains(&"Ba Tư không → Ba Tư Không".to_string()), "{:?}", accepted.glossary_fixes);
     let out = fs::read_to_string(&accepted.out_path).unwrap();
-    assert!(out.contains("Hắn từng học Judo, còn biết kiếm thuật."), "{out}");
+    assert!(out.contains("Lúc ấy Ba Tư Không cười cười, quay người rời đi."), "{out}");
 }
 
 #[test]
