@@ -442,3 +442,15 @@ fn prompt_dan_khai_cap_rieng_cho_tuyen_if_ngoai_truyen() {
     assert!(prompt.contains(qt_ai_core::cast::ALT_LINE_PAIR_RULE), "{prompt}");
     assert!(prompt.contains("dòng thời gian khác chỉ trong một cảnh"), "luật một cảnh vẫn giữ, giới hạn rõ");
 }
+
+/// Bộ kiểm bắt nhầm (Sổ Tay Tiến Hoá Thế Giới ch.540, 2026-12-04: tên có dấu câu viết đúng y từ điển vẫn báo lệch) →
+/// agent dừng lượt để hỏi có chốt ép không, hai lượt liền không chốt được chương nào thì app dừng cả phiên. Template dặn:
+/// mục chắc chắn báo nhầm thì để nguyên, vẫn gọi check lại — hết vòng soát chương tự chốt kèm cảnh báo.
+#[test]
+fn template_dan_check_lai_khi_vi_pham_bao_nham_khong_dung_luot_hoi() {
+    let shell = qt_ai_core::templates::WORKFLOWS.iter().find(|(name, _)| *name == "translate.md").unwrap().1;
+    for template in [qt_ai_core::templates::TRANSLATE_MCP_MD, shell] {
+        assert!(template.contains("báo nhầm") && template.contains("KHÔNG dừng lượt"), "{template}");
+        assert!(template.contains("tự chốt kèm cảnh báo"), "{template}");
+    }
+}

@@ -816,6 +816,31 @@ fn check_bat_ten_viet_gan_dung_glossary_va_review_co_muc_bat_buoc() {
     assert!(!review.contains("# Vi phạm rule"), "không có vi phạm rule khác thì không có mục đó");
 }
 
+/// Tên có dấu câu (`Honkai: Star Rail`, `Portgas D. Ace`): bản dịch tách từ theo chữ cái (bỏ dấu câu) còn target tách
+/// theo dấu cách (giữ dấu câu) → không bao giờ khớp đúng, `honkai` ↔ `honkai:` lệch 1 ký tự nên bị coi là viết gần
+/// đúng. Sổ Tay Tiến Hoá Thế Giới 2026-12-04: ch.540 viết đúng y từ điển vẫn dính 4 vi phạm, agent dừng phiên để hỏi.
+#[test]
+fn check_khong_bat_oan_ten_co_dau_cau_viet_dung_y_glossary() {
+    let raw = "星铁宇宙的天才很多。\n\n波特卡斯·D·艾斯笑了。\n\n毛千亦走了进来。";
+    let names = [("星铁", "Honkai: Star Rail"), ("波特卡斯·D·艾斯", "Portgas D. Ace"), ("毛千亦", "Mao Thiên Dịch")];
+    let draft = "[[1]] Vũ trụ Honkai: Star Rail có rất nhiều thiên tài.\n\n[[2]] Portgas D. Ace bật cười.\n\n[[3]] Mao Thiên Dực bước vào.";
+    let dir = story_with_glossary(raw, &names, draft);
+    let result = run_check(dir.path(), "0001").unwrap();
+    assert_eq!(
+        result.issues,
+        vec!["[[3]] Tên theo glossary: 毛千亦 là `Mao Thiên Dịch`, bản dịch viết `Mao Thiên Dực` — \"Mao Thiên Dực bước vào.\""],
+        "chỉ bắt tên lệch thật"
+    );
+    // Tên có dấu câu mà viết lệch thật thì vẫn bắt.
+    let dir = story_with_glossary("星铁宇宙的天才很多。", &names[..1], "[[1]] Vũ trụ Honkai: Star Rial có rất nhiều thiên tài.");
+    let result = run_check(dir.path(), "0001").unwrap();
+    assert!(
+        result.issues.iter().any(|issue| issue.contains("là `Honkai: Star Rail`, bản dịch viết `Honkai: Star Rial`")),
+        "{:?}",
+        result.issues
+    );
+}
+
 #[test]
 fn check_khong_bat_ten_gan_dung_khi_ten_ngan_hoac_viet_thuong() {
     // Tên 2 tiếng và target có tiếng viết thường hay trùng ngẫu nhiên với từ khác → không xét.

@@ -364,6 +364,28 @@ fn edit_distance(a: &str, b: &str) -> usize {
 /// thay `Đại Phạn Thiên`). Chỉ xét target ≥3 tiếng viết hoa mọi tiếng; khoá có trong raw của đoạn mà đoạn dịch không có
 /// target; có cụm cùng số tiếng, cùng kiểu viết hoa, lệch đúng một tiếng (≤2 chữ cái sau khi gấp) và không trùng target
 /// khác. Đo trên 2.405 chương thật: bắt 1,4% chương, gần như toàn lỗi thật — tên ngắn, danh từ chung thì báo nhầm nhiều.
+/// Vị trí byte các từ (chuỗi chữ cái liền nhau) trong `text` — dấu câu, số, khoảng trắng đều là chỗ ngắt.
+fn letter_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (at, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
+        match (start, c.is_alphabetic()) {
+            (None, true) => start = Some(at),
+            (Some(from), false) => {
+                spans.push((from, at));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    spans
+}
+
+/// Các từ của `text` theo `letter_spans`.
+fn letter_words(text: &str) -> Vec<&str> {
+    letter_spans(text).into_iter().map(|(a, b)| &text[a..b]).collect()
+}
+
 pub fn glossary_near_misses(
     raw: &[String],
     translated: &[Option<String>],
@@ -374,13 +396,15 @@ pub fn glossary_near_misses(
         .filter(|(group, _)| group.as_str() != "addressing" && group.as_str() != "signature_phrases")
         .flat_map(|(_, entries)| entries.iter().map(|(source, target)| (source.trim(), target.trim())))
         .collect();
+    // Target tách từ y như bản dịch (bỏ dấu câu): `Honkai: Star Rail` tách theo dấu cách thành `honkai:` thì không bao giờ
+    // khớp `honkai` của bản dịch, lệch 1 ký tự → bị bắt oan (so-tay-tien-hoa-the-gioi ch.540, 2026-12-04).
     let known: HashSet<String> =
-        all.iter().map(|(_, target)| target.split_whitespace().map(fold_loose).collect::<Vec<_>>().join(" ")).collect();
+        all.iter().map(|(_, target)| letter_words(target).into_iter().map(fold_loose).collect::<Vec<_>>().join(" ")).collect();
     let entries: Vec<(&str, &str)> = all
         .iter()
         .copied()
         .filter(|(source, target)| {
-            let words: Vec<&str> = target.split_whitespace().collect();
+            let words = letter_words(target);
             han().find_iter(source).count() >= 2
                 && words.len() >= 3
                 && words.iter().all(|w| w.chars().next().is_some_and(char::is_uppercase))
@@ -390,22 +414,11 @@ pub fn glossary_near_misses(
     for (index, (raw_paragraph, text)) in raw.iter().zip(translated).enumerate() {
         let Some(text) = text else { continue };
         // Từ và vị trí byte trong đoạn để cắt lại đúng cụm gốc.
-        let mut words: Vec<(usize, usize)> = Vec::new();
-        let mut start = None;
-        for (at, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
-            match (start, c.is_alphabetic()) {
-                (None, true) => start = Some(at),
-                (Some(from), false) => {
-                    words.push((from, at));
-                    start = None;
-                }
-                _ => {}
-            }
-        }
+        let words = letter_spans(text);
         let folded: Vec<String> = words.iter().map(|&(a, b)| fold_loose(&text[a..b])).collect();
         let folded_text = folded.join(" ");
         for (source, target) in entries.iter().filter(|(source, _)| raw_paragraph.contains(source)) {
-            let want: Vec<&str> = target.split_whitespace().collect();
+            let want = letter_words(target);
             let want_folded: Vec<String> = want.iter().map(|w| fold_loose(w)).collect();
             if folded_text.contains(&want_folded.join(" ")) {
                 continue; // có tên (hoặc chỉ lệch dấu → fix_glossary_drifts lo)
@@ -424,7 +437,8 @@ pub fn glossary_near_misses(
                 let near = caps && diffs.len() == 1 && diffs[0] <= 2 && !known.contains(&span_folded.join(" "));
                 near.then(|| text[span[0].0..span[n - 1].1].to_string())
             });
-            if let Some(found) = found {
+            // Cụm tìm thấy trùng hệt target (chỉ khác cách tách từ) không phải tên lệch.
+            if let Some(found) = found.filter(|found| found.trim() != *target) {
                 misses.push(GlossaryDrift { paragraph: index, source: source.to_string(), target: target.to_string(), found });
             }
         }

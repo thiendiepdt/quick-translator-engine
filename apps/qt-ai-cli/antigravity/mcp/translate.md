@@ -24,6 +24,9 @@ Lặp cho tới khi hết chương hoặc chạm giới hạn chương/phiên (x
      đó — KHÔNG gọi `qt_accept`, KHÔNG gọi `qt_next`.
    - FAIL còn lượt sửa: đọc `work/<id>.review.md`, sửa đúng chỗ trong `work/<id>.draft.md`
      (dịch bổ sung đoạn thiếu / thay cụm vi phạm, KHÔNG viết lại chỗ khác), rồi gọi lại bước 3.
+   - Mục nào bạn chắc chắn là báo nhầm (bản dịch đã đúng y từ điển / đúng luật): để nguyên chỗ đó, sửa các mục còn lại
+     rồi vẫn gọi lại `qt_check` — KHÔNG dừng lượt để hỏi người dùng, không tự `force`. Hết vòng review mà chỉ còn
+     vi phạm loại này thì chương tự chốt kèm cảnh báo, người dùng xem sau.
    - Báo "quá số vòng review → error" (thiếu đoạn/quá ngắn): chương bị bỏ, lời đáp cũng phát luôn chương kế → bước 2.
 4. `qt_accept` chỉ dùng khi người dùng bảo chốt ép (`force`) — force là quyết định của người dùng.
 
