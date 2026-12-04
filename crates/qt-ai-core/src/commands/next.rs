@@ -1,4 +1,3 @@
-use crate::author_notes::Prepared;
 use crate::error::{CoreError, Result};
 use crate::paragraphs::{labeled_source_payload, paragraphs_of};
 use crate::prompt::build_chapter_prompt_parts;
@@ -153,29 +152,14 @@ pub fn run_next_via(root: &Path, via: Via) -> Result<NextResult> {
         .map(|(id, _)| id.clone())
         .collect();
     queued.sort_by(|a, b| natural_chapter_compare(a, b));
-    // Chương toàn lời tác giả (xin nghỉ, cảm ngôn lên kệ…) bỏ qua luôn; khối lời tác giả cuối chương cắt khỏi raw
-    // trước khi dựng prompt (xem `author_notes`).
-    let mut next_id = None;
-    for id in queued {
-        match crate::author_notes::prepare_chapter(&paths, &id)? {
-            Prepared::Skip(reason) => {
-                state.chapters.insert(
-                    id,
-                    ChapterState { status: ChapterStatus::Skipped, reason: Some(reason), ..ChapterState::fresh(ChapterStatus::Skipped) },
-                );
-                save_state(&paths, &state)?;
-            }
-            Prepared::Ready | Prepared::Trimmed(_) => {
-                next_id = Some(id);
-                break;
-            }
-        }
-    }
-    let Some(next_id) = next_id else {
+    let Some(next_id) = queued.into_iter().next() else {
         return Err(CoreError::InvalidState(
             "Không còn chương nào trong hàng đợi — chạy qt-ai status để xem tổng kết.".to_string(),
         ));
     };
+    // Dấu kết chương đứng riêng (（本章完）…) bỏ khỏi raw trước khi dựng prompt; lời tác giả giữ nguyên để dịch đủ
+    // (xem `end_marks`).
+    crate::end_marks::strip_end_marks(&paths, &next_id)?;
 
     let file = write_prompt_file(&paths, &story, &next_id, via)?;
     state.chapters.insert(next_id.clone(), ChapterState::fresh(ChapterStatus::Translating));

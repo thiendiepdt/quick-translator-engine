@@ -428,8 +428,9 @@ fn next_het_hang_doi_thi_bao() {
 }
 
 #[test]
-fn next_bo_qua_chuong_toan_loi_tac_gia_va_cat_khoi_cuoi_chuong() {
-    // Review 9 truyện 2026-12-04: lời tác giả (xin phiếu, xin nghỉ, cảm ngôn lên kệ) dịch ra rồi lọt vào bản phát hành.
+fn next_dich_ca_chuong_loi_tac_gia_chi_bo_dau_ket_chuong() {
+    // Nền tảng phát hành yêu cầu dịch đủ mọi chương (2026-12-05): chương cảm ngôn / xin nghỉ không bị bỏ qua, PS xin
+    // phiếu cuối chương giữ để dịch; chỉ dấu kết chương đứng riêng bỏ khỏi raw (phần bỏ lưu notes/).
     let dir = make_story_dir(&[
         ("0001", "第1章 上架感言\n\n这本书写了一个多月，明日总算要上架了。\n\n感谢书友们的支持，求首订！"),
         ("0002", "第2章 出关\n\n叶凡缓缓睁开双眼。\n\n他一步踏出，天地变色。\n\n（本章完）\n\nPS：爆更两章！求推荐票！"),
@@ -437,37 +438,18 @@ fn next_bo_qua_chuong_toan_loi_tac_gia_va_cat_khoi_cuoi_chuong() {
     run_init(dir.path(), "qt-ai").unwrap();
     let paths = story_paths(dir.path());
     let result = run_next(dir.path()).unwrap();
+    assert_eq!(result.chapter_id, "0001");
+    assert!(result.chapter_text.contains("求首订"));
+    assert!(!dir.path().join("notes").exists(), "chương không có dấu kết chương: raw giữ nguyên");
+    run_skip(dir.path(), "0001", "thử").unwrap();
+
+    let result = run_next(dir.path()).unwrap();
     assert_eq!(result.chapter_id, "0002");
-    let state = load_state(&paths).unwrap();
-    let skipped = &state.chapters["0001"];
-    assert_eq!(skipped.status, ChapterStatus::Skipped);
-    assert!(skipped.reason.as_deref().unwrap().contains("Lời tác giả"));
-    // Khối cuối chương cắt khỏi raw (prompt không còn), phần cắt lưu notes/ để xem lại.
     let raw = fs::read_to_string(dir.path().join("raw/0002.txt")).unwrap();
-    assert_eq!(raw, "第2章 出关\n\n叶凡缓缓睁开双眼。\n\n他一步踏出，天地变色。\n");
-    // Phần riêng của chương (raw đánh nhãn) không còn khối lời tác giả; phần luật vẫn nhắc 本章完 làm ví dụ.
-    assert!(!result.chapter_text.contains("本章完") && !result.chapter_text.contains("推荐票"));
-    let notes = fs::read_to_string(dir.path().join("notes/0002.txt")).unwrap();
-    assert!(notes.contains("（本章完）") && notes.contains("PS：爆更两章"));
-}
-
-#[test]
-fn next_hang_doi_chi_con_chuong_loi_tac_gia_thi_bao_het() {
-    let dir = make_story_dir(&[("0001", "请假\n\n今天家里有事，断更一天，明天加更补上，书友们见谅。")]);
-    run_init(dir.path(), "qt-ai").unwrap();
-    let err = run_next(dir.path()).unwrap_err();
-    assert!(matches!(err, CoreError::InvalidState(ref m) if m.to_lowercase().contains("không còn chương")));
-    assert_eq!(load_state(&story_paths(dir.path())).unwrap().chapters["0001"].status, ChapterStatus::Skipped);
-}
-
-#[test]
-fn next_chuong_loi_tac_gia_nguoi_dung_dua_lai_hang_doi_thi_dich() {
-    // Nhận nhầm thì người dùng "Dịch lại" chương đã bỏ qua: lần này phát cho model, không bỏ qua lần nữa.
-    let dir = make_story_dir(&[("0001", "请假\n\n今天家里有事，断更一天，明天加更补上，书友们见谅。")]);
-    run_init(dir.path(), "qt-ai").unwrap();
-    assert!(run_next(dir.path()).is_err());
-    run_retry(dir.path(), "0001").unwrap();
-    assert_eq!(run_next(dir.path()).unwrap().chapter_id, "0001");
+    assert!(!raw.contains("本章完") && raw.contains("PS：爆更两章！求推荐票！"), "{raw}");
+    assert!(result.chapter_text.contains("推荐票"));
+    assert_eq!(fs::read_to_string(dir.path().join("notes/0002.txt")).unwrap(), "（本章完）\n");
+    assert_eq!(load_state(&paths).unwrap().chapters["0002"].status, ChapterStatus::Translating);
 }
 
 const RAW2: &str = "赵静文抬头看向远方的高塔。\n\n她沉默了很久没有说话。";

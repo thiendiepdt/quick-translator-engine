@@ -1,5 +1,8 @@
 # Có gì mới
 
+## Chưa phát hành
+- Chương lời tác giả (cảm nghĩ lên kệ, hoàn truyện, xin nghỉ, quảng cáo sách mới) lại được dịch đầy đủ như chương thường, không còn tự chuyển **Bỏ qua** như bản 1.0.39. Đoạn xin phiếu, báo lịch cập nhật hay PS ở cuối chương cũng dịch, không bị cắt khỏi raw nữa. App chỉ còn bỏ dòng dấu kết chương đứng riêng như (本章完), 未完待续, để bản dịch không có dòng "(Hết chương)" ở mọi chương. Chương đã bị 1.0.39 bỏ qua: bấm dịch lại chương đó.
+
 ## 1.0.39 — 2026-12-04
 - Lời tác giả (xin phiếu, xin nghỉ, cảm ngôn lên kệ…) không còn lọt vào bản dịch: chương toàn lời tác giả tự chuyển sang **Bỏ qua**, khối xin phiếu, PS cuối chương được cắt trước khi dịch. Nếu app nhận nhầm, bấm dịch lại chương đó là app dịch như thường; phần bị cắt lưu trong thư mục `notes/` của truyện để xem lại.
 - Thuật ngữ lặp lại nhiều chương mà chưa có trong glossary không còn bị mỗi đợt dịch một kiểu (như 王后 lúc "vương hậu" lúc "hoàng hậu"): khi dịch chương mới, app nhắc cách các chương trước đã dùng. Áp dụng cho cả agy lẫn API key, không cần làm gì thêm.

@@ -134,20 +134,6 @@ fn dich_dat_ngay_thi_accept_ghi_out_va_finished() {
 }
 
 #[test]
-fn chuong_cuoi_toan_loi_tac_gia_thi_bo_qua_va_finished() {
-    let dir = story(1);
-    fs::write(dir.path().join("raw").join("0002.txt"), "请假\n\n今天家里有事，断更一天，明天加更补上，书友们见谅。").unwrap();
-    run_init(dir.path(), "qt-ai").unwrap();
-    let model = FakeModel::new(vec![]);
-    let (sink, _events) = collect();
-    let handle = start_api_session(config(dir.path()), model.clone(), sink).unwrap();
-    assert_eq!(handle.join(), StopReason::Finished);
-    assert_eq!(status(dir.path(), "0001"), ChapterStatus::Done);
-    assert_eq!(status(dir.path(), "0002"), ChapterStatus::Skipped);
-    assert_eq!(model.calls().len(), 1, "chương lời tác giả không gửi model");
-}
-
-#[test]
 fn thieu_doan_thi_dich_bo_sung_dung_doan_do() {
     let dir = story(1);
     let model = FakeModel::new(vec![Ok(format!("[[1]] {GOOD_1}")), Ok(format!("[[2]] {GOOD_2}"))]);

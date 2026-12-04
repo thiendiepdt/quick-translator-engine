@@ -43,7 +43,7 @@ pub mod zh_story;
 pub mod padding;
 pub mod idioms;
 pub mod lookup_tables;
-pub mod author_notes;
+pub mod end_marks;
 pub mod surnames;
 pub mod term_drift;
 pub mod raw_download;

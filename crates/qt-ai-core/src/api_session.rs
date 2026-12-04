@@ -701,16 +701,7 @@ fn pick_chapter(root: &Path) -> Result<Option<String>> {
     if !state.chapters.values().any(|c| c.status == ChapterStatus::Queued) {
         return Ok(None);
     }
-    match run_next(root) {
-        Ok(next) => Ok(Some(next.chapter_id)),
-        // Các chương còn lại toàn lời tác giả: `next` đã chuyển hết sang skipped (xem `author_notes`).
-        Err(CoreError::InvalidState(_))
-            if !load_state(&paths)?.chapters.values().any(|c| c.status == ChapterStatus::Queued) =>
-        {
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
+    Ok(Some(run_next(root)?.chapter_id))
 }
 
 fn sleep_unless_cancelled(delay: Duration, cancel: &AtomicBool) {
