@@ -1,6 +1,6 @@
 # Có gì mới
 
-## Chưa phát hành
+## 1.0.40 — 2026-12-05
 - Chương lời tác giả (cảm nghĩ lên kệ, hoàn truyện, xin nghỉ, quảng cáo sách mới) lại được dịch đầy đủ như chương thường, không còn tự chuyển **Bỏ qua** như bản 1.0.39. Đoạn xin phiếu, báo lịch cập nhật hay PS ở cuối chương cũng dịch, không bị cắt khỏi raw nữa. App chỉ còn bỏ dòng dấu kết chương đứng riêng như (本章完), 未完待续, để bản dịch không có dòng "(Hết chương)" ở mọi chương. Chương đã bị 1.0.39 bỏ qua: bấm dịch lại chương đó.
 
 ## 1.0.39 — 2026-12-04
